@@ -52,6 +52,7 @@ public final class DirectEffects {
             L.t("Battito cardiaco", "Heartbeat"),
             L.t("Caleidoscopio", "Kaleidoscope"),
             "BPM Sweep",
+            L.t("Parole a tempo", "Words on the beat"),
     };
     public static final String[] DESCRIPTIONS = {
             L.t("Tutta la luce batte con la cassa", "All lights hit with the kick"),
@@ -90,6 +91,7 @@ public final class DirectEffects {
             L.t("Doppio colpo, come un cuore", "Double pulse, like a heart"),
             L.t("Colori che girano e cambiano verso", "Colours spinning and turning around"),
             L.t("Luce che attraversa tutto a tempo", "Light sweeping across in time"),
+            L.t("Le parole dell'orologio a ritmo", "The clock's words light up in time"),
     };
 
     /** Effects shown on the main screen; all the others are under "Altri effetti". */
@@ -97,7 +99,7 @@ public final class DirectEffects {
     /** Groups for the "Altri effetti" screen. */
     public static final String[] CATEGORY_NAMES = {L.t("Bassi e ritmo", "Bass and rhythm"), L.t("Classici LedFx", "LedFx classics"), L.t("Frequenze", "Frequencies"), L.t("Atmosfera", "Ambience")};
     public static final int[][] CATEGORIES = {
-            {0, 26, 27, 35, 33, 15, 8, 21, 22, 7, 24},
+            {0, 26, 27, 35, 36, 33, 15, 8, 21, 22, 7, 24},
             {1, 2, 3, 5, 6, 10, 20},
             {4, 13, 14, 12, 11},
             {28, 29, 30, 34, 31, 32, 9, 16, 17, 18, 19, 25},
@@ -107,7 +109,7 @@ public final class DirectEffects {
             EQUALIZER = 13, BLOCKS = 14, BLADE = 15, ENERGY2 = 16, FIRE = 17, LAVA = 18, MARCHING = 19,
             WATER = 20, REAL_STROBE = 21, BAR = 22, SCAN = 23, HIERARCHY = 24, CRAWLER = 25,
             BPM_FLASH = 26, BPM_CHASE = 27, FIREWORKS = 28, METEOR = 29, RIPPLE = 30, TWINKLE = 31,
-            BREATHE = 32, HEARTBEAT = 33, KALEIDO = 34, BPM_SWEEP = 35;
+            BREATHE = 32, HEARTBEAT = 33, KALEIDO = 34, BPM_SWEEP = 35, WORDS = 36;
 
     public static final String[] GRADIENT_NAMES = {
             L.t("RGB classico", "Classic RGB"), L.t("Arcobaleno", "Rainbow"), "Dancefloor", "Plasma", L.t("Oceano", "Ocean"), L.t("Tramonto", "Sunset"), L.t("Fuoco", "Fire"), L.t("Foresta", "Forest"), "Aurora",
@@ -369,7 +371,7 @@ public final class DirectEffects {
     static boolean mirrors(int effect) {
         return Tuning.mirror && effect != PULSE && effect != STROBE && effect != SPECTRUM
                 && effect != HIERARCHY && effect != EQUALIZER && effect != BLOCKS
-                && effect != HEARTBEAT && effect != BREATHE && effect != KALEIDO;
+                && effect != HEARTBEAT && effect != BREATHE && effect != KALEIDO && effect != WORDS;
     }
 
     // ---------------------------------------------------------------- LED matrix (e.g. a word clock)
@@ -455,7 +457,7 @@ public final class DirectEffects {
 
     /** Effects that have their own 2D version on a grid instead of rings from the centre. */
     public static final int[] NATIVE_2D = {METEOR, FIREWORKS, RAIN, FIRE, TWINKLE, RIPPLE, WATER, LAVA, KALEIDO,
-            HEARTBEAT, BPM_SWEEP, VU, SCROLL, EQUALIZER, BANDS, SPECTRUM};
+            HEARTBEAT, BPM_SWEEP, VU, SCROLL, WORDS, EQUALIZER, BANDS, SPECTRUM};
 
     public static boolean nativeOnMatrix(int effect) {
         for (int e : NATIVE_2D) if (e == effect) return true;
@@ -520,6 +522,7 @@ public final class DirectEffects {
             case SCROLL: spectrogram2D(); break;
             default: break;
         }
+        int dots = effect == WORDS ? wordsBeat(pix, w, w * h) : -1;
         long r = 0, g = 0, b = 0;
         for (int i = 0; i < w * h; i++) {
             out[i * 3] = toByte(pix[i * 3]);
@@ -536,7 +539,147 @@ public final class DirectEffects {
             out[i * 3 + 1] = toByte((float) (g * k));
             out[i * 3 + 2] = toByte((float) (b * k));
         }
+        if (dots >= 0) {   // word clock: the minute dots belong to the time, dark otherwise
+            for (int i = w * h; i < n; i++) {
+                float v = i - w * h < dots ? (float) (255 * timeFlash) : 0;
+                out[i * 3] = toByte(v);
+                out[i * 3 + 1] = toByte(v * 0.9f);
+                out[i * 3 + 2] = toByte(v * 0.78f);
+            }
+        }
         return true;
+    }
+
+    // ---------------------------------------------------------------- Words on the beat (made for word clocks)
+
+    /** Italian 11x10 word clock face (the IlGiurgi/wordclock layout): x, y, length of each word. */
+    private static final int[][] IT_WORDS = {
+            {0, 0, 4}, {5, 0, 2}, {8, 0, 3},                 // 0 SONO, 1 LE, 2 ORE
+            {0, 1, 1}, {2, 1, 4}, {7, 1, 3},                 // 3 È, 4 LUNA, 5 DUE
+            {0, 2, 3}, {3, 2, 4}, {7, 2, 4},                 // 6 TRE, 7 OTTO, 8 NOVE
+            {0, 3, 5}, {5, 3, 6},                            // 9 DIECI, 10 UNDICI
+            {0, 4, 6}, {6, 4, 5},                            // 11 DODICI, 12 SETTE
+            {0, 5, 7}, {8, 5, 3},                            // 13 QUATTRO, 14 SEI
+            {0, 6, 6}, {7, 6, 4},                            // 15 CINQUE (hours), 16 MENO
+            {0, 7, 1}, {2, 7, 2}, {5, 7, 6},                 // 17 E, 18 UN, 19 QUARTO
+            {0, 8, 5}, {5, 8, 6},                            // 20 VENTI, 21 CINQUE (minutes)
+            {0, 9, 5}, {6, 9, 5},                            // 22 DIECI (minutes), 23 MEZZA
+    };
+    /** Word index for hours 0..11 on the Italian face (1 is "È L'UNA", handled apart). */
+    private static final int[] IT_HOUR = {11, 4, 5, 6, 13, 15, 14, 12, 7, 8, 9, 10};
+    /** Minute words for 0, 5, ..., 55. */
+    private static final int[][] IT_MIN = {
+            {}, {17, 21}, {17, 22}, {17, 18, 19}, {17, 20}, {17, 20, 21}, {17, 23},
+            {16, 20, 21}, {16, 20}, {16, 18, 19}, {16, 22}, {16, 21}};
+
+    private int[][] wordCells = new int[0][];
+    private float[] wordLevel = new float[0], wordHue = new float[0], letterSpark = new float[0];
+    private boolean italianFace;
+    private double timeFlash;
+    private int wordsW = -1, wordsLen = -1;
+
+    /** Words of the current time as the Italian clock shows it, and how many minute dots (0..4). */
+    static int[] italianTimeWords(int hour, int minute, int[] dots) {
+        dots[0] = minute % 5;
+        int five = minute / 5;
+        if (minute >= 35) hour = (hour + 1) % 24;
+        int h12 = hour % 12;
+        java.util.List<Integer> list = new java.util.ArrayList<>();
+        if (h12 == 1) { list.add(3); list.add(4); }                 // È L'UNA
+        else { list.add(0); list.add(1); list.add(IT_HOUR[h12]); }  // SONO LE ...
+        if (five == 0 && h12 != 1) list.add(2);                      // ORE
+        for (int wd : IT_MIN[five]) list.add(wd);
+        int[] out = new int[list.size()];
+        for (int i = 0; i < out.length; i++) out[i] = list.get(i);
+        return out;
+    }
+
+    /** Splits the light into "words": the real ones on an Italian 11x10 clock, otherwise short runs along each row / the strip. */
+    private void setupWords(int w, int len) {
+        if (w == wordsW && len == wordsLen) return;
+        wordsW = w;
+        wordsLen = len;
+        int h = Math.max(1, len / w);
+        italianFace = w == 11 && h == 10;
+        java.util.List<int[]> words = new java.util.ArrayList<>();
+        if (italianFace) {
+            for (int[] wd : IT_WORDS) {
+                int[] cells = new int[wd[2]];
+                for (int k = 0; k < wd[2]; k++) cells[k] = wd[1] * w + wd[0] + k;
+                words.add(cells);
+            }
+        } else {
+            Random seq = new Random(w * 31L + len);
+            int runMax = h == 1 ? Math.max(2, len / 12) : 5;
+            for (int r = 0; r < h; r++) {
+                int x = 0;
+                while (x < w) {
+                    int run = Math.min(w - x, (h == 1 ? runMax / 2 : 2) + seq.nextInt(Math.max(1, runMax / 2 + 1)));
+                    int[] cells = new int[run];
+                    for (int k = 0; k < run; k++) cells[k] = r * w + x + k;
+                    words.add(cells);
+                    x += run + (h == 1 ? 0 : 1);   // a dark letter between words on a grid
+                }
+            }
+        }
+        wordCells = words.toArray(new int[0][]);
+        wordLevel = new float[wordCells.length];
+        wordHue = new float[wordCells.length];
+        letterSpark = new float[w * h];
+    }
+
+    /**
+     * Words on the beat: every beat lights two to four words in the gradient, fading over the beat; hi-hats make
+     * single letters sparkle; on a word clock, every two bars the real time flashes in warm white.
+     * Draws {@code w * h} pixels into {@code px}; returns how many minute dots to light (word clock only).
+     */
+    private int wordsBeat(float[] px, int w, int len) {
+        setupWords(w, len);
+        int cells = letterSpark.length;
+        boolean step = bpmSure ? bpmTick : beat;
+        long idx = bpmSure ? bpmIndex : beatCount;
+        if (step && !silent) {
+            int count = 2 + (bass > 0.6 ? 1 : 0) + (idx % 4 == 0 ? 1 : 0);
+            double hue = (idx % 8) / 8.0;
+            for (int k = 0; k < count; k++) {
+                int wd = rnd.nextInt(wordCells.length);
+                wordLevel[wd] = 1f;
+                wordHue[wd] = (float) (hue + rnd.nextDouble() * 0.12);
+            }
+            if (italianFace && idx % 8 == 0) timeFlash = 1;
+        }
+        if (onset && !beat && !silent && high > 0.4) letterSpark[rnd.nextInt(cells)] = (float) (0.4 + 0.4 * high);
+        float fade = (float) Math.pow(0.2, 1.0 / Math.max(10, beatInterval));   // a word is mostly faded by the next beat
+        double ghost = 0.05 * presence();   // all letters faintly visible while music plays
+        int[] base = gradient(0.6);
+        for (int i = 0; i < cells; i++) set(px, i, (float) (base[0] * ghost), (float) (base[1] * ghost), (float) (base[2] * ghost));
+        for (int wd = 0; wd < wordCells.length; wd++) {
+            if (wordLevel[wd] < 0.01f) continue;
+            int c = pack(gradient(wordHue[wd]));
+            for (int cell : wordCells[wd]) addPx(px, cell, c, wordLevel[wd]);
+            wordLevel[wd] *= fade;
+        }
+        int dots = 0;
+        if (timeFlash > 0.02) {
+            java.time.LocalTime now = java.time.LocalTime.now();
+            int[] d = new int[1];
+            for (int wd : italianTimeWords(now.getHour(), now.getMinute(), d))
+                for (int cell : wordCells[wd]) addPx(px, cell, 0xFFE6C8, timeFlash);
+            dots = d[0];
+            timeFlash *= 0.94;   // stays readable for about a second
+        }
+        for (int i = 0; i < cells; i++) {
+            if (letterSpark[i] < 0.02f) continue;
+            addPx(px, i, 0xFFFFFF, letterSpark[i]);
+            letterSpark[i] *= 0.8f;
+        }
+        return dots;
+    }
+
+    private static void addPx(float[] px, int i, int rgb, double v) {
+        px[i * 3] = Math.min(255, px[i * 3] + (float) (((rgb >> 16) & 255) * v));
+        px[i * 3 + 1] = Math.min(255, px[i * 3 + 1] + (float) (((rgb >> 8) & 255) * v));
+        px[i * 3 + 2] = Math.min(255, px[i * 3 + 2] + (float) ((rgb & 255) * v));
     }
 
     private void spawn2(double x, double y, double vx, double vy, int rgb, double fade, boolean rocket) {
@@ -1000,11 +1143,12 @@ public final class DirectEffects {
             case HEARTBEAT: heartbeat(len); break;
             case KALEIDO: kaleido(len); break;
             case BPM_SWEEP: bpmSweep(len); break;
+            case WORDS: wordsBeat(work, len, len); break;
             default: pulse(len, hue); break;
         }
 
         if (Tuning.blur > 0 && effect != PULSE && effect != STROBE && effect != HIERARCHY && effect != REAL_STROBE
-                && effect != HEARTBEAT && effect != BREATHE)
+                && effect != HEARTBEAT && effect != BREATHE && effect != WORDS)
             blur(work, len, Tuning.blur);
 
         for (int i = 0; i < n; i++) {

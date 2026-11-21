@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- New effect "Words on the beat": on every beat two to four words of the word clock light up in the gradient and fade over the beat, hi-hats make single letters sparkle, and every two bars the real time flashes in warm white (Italian 11x10 word clock layout; on other grids and strips it lights short runs of LEDs instead).
+
 ## 1.30 (31)
 - Matrices and word clocks: 13 effects now have real 2D versions instead of rings from the centre: comets flying diagonally, fireworks rising and bursting, rain falling down the grid, rising flames, stars all over the grid, ripples from anywhere, water waves, lava lamp blobs, an 8-way kaleidoscope, a beating heart, a sweep that switches direction every bar, a VU meter that fills from the bottom and a scrolling spectrogram (Scroll). Spectrum (16 bands) becomes columns too.
 - The extra LEDs after the grid (e.g. the minute dots) take the average colour of the picture.
