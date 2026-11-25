@@ -12,12 +12,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BiConsumer;
 
 /**
  * Finds lights on the home network: WLED and Philips Hue bridges by asking every address of the local
@@ -27,22 +25,20 @@ import java.util.function.BiConsumer;
 final class Discovery {
     private Discovery() { }
 
-    static void run(BiConsumer<String, String> foundCb, Runnable done) {
+    static void run(Found foundCb, Runnable done) {
         long t0 = System.currentTimeMillis();
         // every result also goes to the log (%APPDATA%\LedSync\log.txt), to understand searches that find nothing
-        BiConsumer<String, String> found = (k, n) -> {
-            System.out.println("search: found " + k + " (" + n + ") after " + (System.currentTimeMillis() - t0) + " ms");
-            foundCb.accept(k, n);
+        java.util.Set<String> seen = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        Found found = (k, n, kind) -> {
+            if (!seen.add(k)) return;   // the first answer has the best name (mDNS / SSDP before the address scan)
+            System.out.println("search: found " + k + " (" + n + ", " + kind + ") after " + (System.currentTimeMillis() - t0) + " ms");
+            foundCb.accept(k, n, kind);
         };
         Thread t = new Thread(() -> {
             System.out.println("search: probing " + localHosts().size() + " addresses on " + localAddresses());
             ExecutorService pool = Executors.newFixedThreadPool(64);
-            pool.submit(() -> {
-                for (Map.Entry<String, String> e : YeelightLink.discover(4000).entrySet()) found.accept("y:" + e.getKey(), e.getValue());
-            });
-            pool.submit(() -> {
-                for (Map.Entry<String, String> e : GoveeLink.discover(4000).entrySet()) found.accept("g:" + e.getKey(), e.getValue());
-            });
+            pool.submit(() -> yeelight(found));
+            pool.submit(() -> govee(found));
             pool.submit(() -> mdns(found));
             for (String host : localHosts()) {
                 pool.submit(() -> probe(host, found));
@@ -57,58 +53,147 @@ final class Discovery {
         t.start();
     }
 
-    private static void probe(String host, BiConsumer<String, String> found) {
-        try {
-            // a quick TCP connect to port 80 first: most addresses are empty and fail fast
-            try (java.net.Socket s = new java.net.Socket()) {
-                s.connect(new java.net.InetSocketAddress(host, 80), 600);
-            }
+    private static boolean open(String host, int port) {
+        try (java.net.Socket s = new java.net.Socket()) {
+            s.connect(new java.net.InetSocketAddress(host, port), 600);
+            return true;
         } catch (Exception e) {
-            return;
+            return false;
         }
+    }
+
+    private static void probe(String host, Found found) {
+        // Yeelight with "LAN Control" on listens on TCP 55443: found even when its multicast answer gets lost
+        if (open(host, 55443)) found.accept("y:" + host, "Yeelight", "yeelight");
+        // ESPHome's native API: its "wled" light effect then takes the same realtime packets as WLED
+        if (open(host, 6053)) found.accept(host, "ESPHome", "esphome");
+        if (!open(host, 80)) return;
         JSONObject info = Wled.info(host, 1500);
         if (info != null) {
-            found.accept(host, info.optString("name", "WLED"));
+            found.accept(host, info.optString("name", "WLED"), "wled");
             return;
         }
         try {
-            JSONObject cfg = new JSONObject(Wled.get("http://" + host + "/api/config", 1500));
-            if (cfg.has("bridgeid")) found.accept("hb:" + host, cfg.optString("name", "Philips Hue"));
+            String body = Wled.get("http://" + host + "/json/info", 1500);
+            // ESP boards with their own firmware (e.g. a word clock fed by LedSync) answer like the Arduino web server
+            if (body.startsWith("Requested a non-existing page")) { found.accept(host, "ESP", "esp"); return; }
         } catch (Exception ignored) { }
+        try {
+            JSONObject cfg = new JSONObject(Wled.get("http://" + host + "/api/config", 1500));
+            if (cfg.has("bridgeid")) found.accept("hb:" + host, cfg.optString("name", "Philips Hue"), "hue");
+        } catch (Exception ignored) { }
+    }
+
+    /** A light found: key as stored in the device list, a name, and its kind (wled, esphome, esp, yeelight, govee, hue). */
+    interface Found {
+        void accept(String key, String name, String kind);
+    }
+
+    /**
+     * Sockets bound to each of the PC's real network addresses. Windows sends multicast through just one
+     * adapter, often a virtual one (VirtualBox, Hyper-V/WSL), so every search is sent on each network.
+     */
+    private static List<java.net.MulticastSocket> socketsPerNetwork() {
+        List<java.net.MulticastSocket> socks = new ArrayList<>();
+        for (InetAddress local : localAddresses()) {
+            try {
+                java.net.MulticastSocket s = new java.net.MulticastSocket(new java.net.InetSocketAddress(local, 0));
+                s.setTimeToLive(4);
+                s.setSoTimeout(200);
+                socks.add(s);
+            } catch (Exception ignored) { }
+        }
+        return socks;
+    }
+
+    /** Yeelight SSDP (239.255.255.250:1982), answered to the asking socket. */
+    static void yeelight(Found found) {
+        byte[] msg = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1982\r\nMAN: \"ssdp:discover\"\r\nST: wifi_bulb\r\n")
+                .getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        List<java.net.MulticastSocket> socks = socketsPerNetwork();
+        try {
+            InetAddress group = InetAddress.getByName("239.255.255.250");
+            long end = System.currentTimeMillis() + 4000;
+            int round = 0;
+            byte[] buf = new byte[2048];
+            while (System.currentTimeMillis() < end) {
+                if (round++ < 3) for (java.net.DatagramSocket s : socks) {
+                    try { s.send(new java.net.DatagramPacket(msg, msg.length, group, 1982)); } catch (Exception ignored) { }
+                }
+                for (java.net.DatagramSocket s : socks) {
+                    try {
+                        java.net.DatagramPacket p = new java.net.DatagramPacket(buf, buf.length);
+                        s.receive(p);
+                        String reply = new String(p.getData(), 0, p.getLength(), java.nio.charset.StandardCharsets.US_ASCII);
+                        String loc = YeelightLink.header(reply, "Location");
+                        if (loc == null || !loc.startsWith("yeelight://")) continue;
+                        String host = loc.substring("yeelight://".length()).split(":")[0];
+                        String name = YeelightLink.header(reply, "name");
+                        String model = YeelightLink.header(reply, "model");
+                        found.accept("y:" + host, name != null && !name.isEmpty() ? name : "Yeelight " + (model != null ? model : ""), "yeelight");
+                    } catch (Exception ignored) { }
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            for (java.net.DatagramSocket s : socks) s.close();
+        }
+    }
+
+    /** Govee LAN API: "scan" to 239.255.255.250:4001 on every network, answers arrive on port 4002. */
+    static void govee(Found found) {
+        byte[] scan = "{\"msg\":{\"cmd\":\"scan\",\"data\":{\"account_topic\":\"reserve\"}}}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        List<java.net.MulticastSocket> socks = socketsPerNetwork();
+        try (java.net.DatagramSocket in = new java.net.DatagramSocket(null)) {
+            in.setReuseAddress(true);
+            in.bind(new java.net.InetSocketAddress(GoveeLink.REPLY_PORT));
+            in.setSoTimeout(400);
+            InetAddress group = InetAddress.getByName("239.255.255.250");
+            long end = System.currentTimeMillis() + 4000;
+            int round = 0;
+            byte[] buf = new byte[2048];
+            while (System.currentTimeMillis() < end) {
+                if (round++ < 3) for (java.net.DatagramSocket s : socks) {
+                    try { s.send(new java.net.DatagramPacket(scan, scan.length, group, GoveeLink.SCAN_PORT)); } catch (Exception ignored) { }
+                }
+                try {
+                    java.net.DatagramPacket p = new java.net.DatagramPacket(buf, buf.length);
+                    in.receive(p);
+                    JSONObject data = new JSONObject(new String(p.getData(), 0, p.getLength(), java.nio.charset.StandardCharsets.UTF_8))
+                            .getJSONObject("msg").getJSONObject("data");
+                    found.accept("g:" + data.optString("ip", p.getAddress().getHostAddress()), "Govee " + data.optString("sku", ""), "govee");
+                } catch (Exception ignored) { }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            for (java.net.DatagramSocket s : socks) s.close();
+        }
     }
 
     /**
      * mDNS, like the phone app: asks for _wled._tcp and _hue._tcp on every network the PC is on. Queries go
      * from a random port, so the lights answer straight to it ("legacy unicast", RFC 6762 6.7).
      */
-    static void mdns(BiConsumer<String, String> found) {
-        byte[] q = mdnsQuery("_wled._tcp.local", "_hue._tcp.local");
-        List<java.net.DatagramSocket> socks = new ArrayList<>();
+    static void mdns(Found found) {
+        byte[] q = mdnsQuery("_wled._tcp.local", "_hue._tcp.local", "_esphomelib._tcp.local");
+        List<java.net.MulticastSocket> socks = socketsPerNetwork();
         try {
             InetAddress group = InetAddress.getByName("224.0.0.251");
-            for (InetAddress local : localAddresses()) {
-                try {
-                    java.net.MulticastSocket s = new java.net.MulticastSocket(new java.net.InetSocketAddress(local, 0));
-                    s.setTimeToLive(255);
-                    s.setSoTimeout(300);
-                    socks.add(s);
-                } catch (Exception ignored) { }
-            }
+            for (java.net.MulticastSocket s : socks) s.setTimeToLive(255);
             long end = System.currentTimeMillis() + 4000;
             int round = 0;
             byte[] buf = new byte[9000];
             while (System.currentTimeMillis() < end) {
-                if (round < 3) for (java.net.DatagramSocket s : socks) {
+                if (round++ < 3) for (java.net.DatagramSocket s : socks) {
                     try { s.send(new java.net.DatagramPacket(q, q.length, group, 5353)); } catch (Exception ignored) { }
                 }
-                round++;
                 for (java.net.DatagramSocket s : socks) {
                     try {
                         java.net.DatagramPacket p = new java.net.DatagramPacket(buf, buf.length);
                         s.receive(p);
                         String[] r = mdnsAnswer(p.getData(), p.getLength());
                         if (r != null && p.getAddress() instanceof Inet4Address)
-                            found.accept((r[0].equals("hue") ? "hb:" : "") + p.getAddress().getHostAddress(), r[1]);
+                            found.accept((r[0].equals("hue") ? "hb:" : "") + p.getAddress().getHostAddress(), r[1], r[0]);
                     } catch (Exception ignored) { }
                 }
             }
@@ -145,7 +230,8 @@ final class Discovery {
             at[0] = rd + rdlen;
             if (type != 12) continue;
             String lower = name.toLowerCase();
-            String kind = lower.startsWith("_wled._tcp") ? "wled" : lower.startsWith("_hue._tcp") ? "hue" : null;
+            String kind = lower.startsWith("_wled._tcp") ? "wled" : lower.startsWith("_hue._tcp") ? "hue"
+                    : lower.startsWith("_esphomelib._tcp") ? "esphome" : null;
             if (kind == null) continue;
             int[] p = {rd};
             String target = readName(d, len, p);
@@ -210,7 +296,7 @@ final class Discovery {
         System.out.println("hosts to probe: " + hosts.size() + (hosts.isEmpty() ? "" : " first=" + hosts.get(0) + " last=" + hosts.get(hosts.size() - 1)));
         long t0 = System.currentTimeMillis();
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-        run((k, n) -> System.out.println("FOUND " + k + " = " + n + " after " + (System.currentTimeMillis() - t0) + " ms"), done::countDown);
+        run((k, n, kind) -> System.out.println("FOUND " + k + " = " + n + " [" + kind + "] after " + (System.currentTimeMillis() - t0) + " ms"), done::countDown);
         done.await();
         System.out.println("done after " + (System.currentTimeMillis() - t0) + " ms");
     }

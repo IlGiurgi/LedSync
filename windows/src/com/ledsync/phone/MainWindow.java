@@ -59,6 +59,7 @@ final class MainWindow extends JFrame {
     private JPanel hueRow;
     /** Lights found by "Search network" and not added yet: key -> name. */
     private final LinkedHashMap<String, String> discovered = new LinkedHashMap<>();
+    private final Map<String, String> discoveredKind = new java.util.HashMap<>();
     /** Added devices that answered WLED's JSON API. */
     private final java.util.Set<String> wledOk = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private boolean searching;
@@ -220,12 +221,23 @@ final class MainWindow extends JFrame {
         for (Map.Entry<String, String> e : discovered.entrySet()) {
             String key = e.getKey();
             if (st.devices.containsKey(key)) continue;
+            String kind = discoveredKind.getOrDefault(key, "wled");
             String sub = key.startsWith("y:") ? L.t("Yeelight trovata · clicca per aggiungere", "Yeelight found · click to add")
                     : key.startsWith("g:") ? L.t("Govee trovata · clicca per aggiungere", "Govee found · click to add")
                     : key.startsWith("hb:") ? L.t("Bridge Philips Hue · clicca per associare", "Philips Hue bridge · click to pair")
+                    : kind.equals("esphome") ? L.t("ESPHome trovato · clicca per aggiungere", "ESPHome found · click to add")
+                    : kind.equals("esp") ? L.t("Dispositivo ESP trovato · clicca per aggiungere", "ESP device found · click to add")
                     : L.t("WLED trovato · clicca per aggiungere", "WLED found · click to add");
             DeviceRow r = new DeviceRow(false, e.getValue(), sub + " · " + ColorLight.hostOf(key.startsWith("hb:") ? key.substring(3) : key), false);
-            r.click = () -> { if (key.startsWith("hb:")) pairHue(key.substring(3)); else addDevice(key, e.getValue()); };
+            r.click = () -> {
+                if (key.startsWith("hb:")) pairHue(key.substring(3));
+                else {
+                    addDevice(key, e.getValue());
+                    // not a WLED: its LED count cannot be read, so ask for it right away
+                    if (kind.equals("esphome") || kind.equals("esp")) askLedCount(key, e.getValue(), kind.equals("esphome")
+                            ? L.t("Ricorda: in ESPHome la luce deve essere accesa con l'effetto \"wled\".\n\n", "Remember: in ESPHome the light must be on with the \"wled\" effect.\n\n") : "");
+                }
+            };
             deviceList.add(r);
             deviceList.add(Ui.gap(8));
         }
@@ -438,7 +450,11 @@ final class MainWindow extends JFrame {
     }
 
     private void askLedCount(String key, String name) {
-        String v = ask(L.t("Quanti LED ha ", "How many LEDs does ") + name + L.t("? (vuoto = leggilo dal WLED)", " have? (empty = read it from WLED)"),
+        askLedCount(key, name, "");
+    }
+
+    private void askLedCount(String key, String name, String note) {
+        String v = ask(note + L.t("Quanti LED ha ", "How many LEDs does ") + name + L.t("? (vuoto = leggilo dal WLED)", " have? (empty = read it from WLED)"),
                 Tuning.ledCount.containsKey(key) ? String.valueOf(Tuning.ledCount.get(key)) : "");
         if (v == null) return;
         int n = 0;
@@ -514,9 +530,10 @@ final class MainWindow extends JFrame {
         searching = true;
         discovered.clear();
         renderDevices();
-        Discovery.run((key, name) -> SwingUtilities.invokeLater(() -> {
+        Discovery.run((key, name, kind) -> SwingUtilities.invokeLater(() -> {
             if (key.startsWith("hb:") && HueLink.users.containsKey(key.substring(3))) return;
             discovered.put(key, name);
+            discoveredKind.put(key, kind);
             renderDevices();
         }), () -> SwingUtilities.invokeLater(() -> {
             searching = false;
