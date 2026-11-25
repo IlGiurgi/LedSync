@@ -33,6 +33,20 @@ final class Wled {
         }
     }
 
+    /** Body of any answer, also of errors like 404 (some ESP firmwares are recognised by their error page). */
+    static String getAnyStatus(String url, int timeoutMs) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) URI.create(url).toURL().openConnection();
+        c.setConnectTimeout(timeoutMs);
+        c.setReadTimeout(timeoutMs + 2000);
+        try {
+            InputStream in = c.getResponseCode() < 400 ? c.getInputStream() : c.getErrorStream();
+            if (in == null) return "";
+            try (in) { return new String(in.readAllBytes(), StandardCharsets.UTF_8); }
+        } finally {
+            c.disconnect();
+        }
+    }
+
     static void post(String url, String json) throws Exception {
         HttpURLConnection c = (HttpURLConnection) URI.create(url).toURL().openConnection();
         c.setConnectTimeout(3000);

@@ -74,7 +74,7 @@ final class Discovery {
             return;
         }
         try {
-            String body = Wled.get("http://" + host + "/json/info", 1500);
+            String body = Wled.getAnyStatus("http://" + host + "/json/info", 1500);
             // ESP boards with their own firmware (e.g. a word clock fed by LedSync) answer like the Arduino web server
             if (body.startsWith("Requested a non-existing page")) { found.accept(host, "ESP", "esp"); return; }
         } catch (Exception ignored) { }
