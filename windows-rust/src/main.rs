@@ -111,7 +111,12 @@ fn now_text() -> String {
 fn attach_console() {
     #[cfg(windows)]
     unsafe {
-        use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS, SetStdHandle, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE};
+        use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS, GetStdHandle, SetStdHandle, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE};
+        // output redirected to a file or a pipe: keep writing there
+        let h = GetStdHandle(STD_OUTPUT_HANDLE);
+        if !h.is_null() && h as isize != -1 {
+            return;
+        }
         if AttachConsole(ATTACH_PARENT_PROCESS) != 0 {
             if let Ok(f) = std::fs::OpenOptions::new().write(true).open("CONOUT$") {
                 use std::os::windows::io::IntoRawHandle;
