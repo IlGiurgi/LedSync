@@ -106,29 +106,43 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(ctx: &egui::Context, demo: bool) -> Self {
-        setup_style(ctx);
+    pub fn new(demo: bool) -> Self {
         let (tx, rx) = channel();
         let st = Settings::load();
-        let logo = crate::icons::rgba(crate::icons::ICON_256).map(|(w, h, rgba)| {
-            ctx.load_texture("logo", egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba), egui::TextureOptions::LINEAR)
-        });
         let mut gamma = [0u8; 256];
         for (i, g) in gamma.iter_mut().enumerate() {
             *g = crate::jmath::round(255.0 * (i as f64 / 255.0).powf(0.55)) as u8;
         }
         let mut app = App {
-            st, tx, rx, ctx: ctx.clone(), tab: Tab::Effects, dialogs: Vec::new(), discovered: Vec::new(),
+            st, tx, rx, ctx: egui::Context::default(), tab: Tab::Effects, dialogs: Vec::new(), discovered: Vec::new(),
             discovered_kind: HashMap::new(), wled_ok: HashSet::new(), searching: false,
             previews: (0..effects::COUNT).map(|_| Preview { fx: DirectEffects::default(), px: vec![0; PREVIEW_LEDS * 3], lit: false }).collect(),
             last_frame_no: 0, wled_fx: (Vec::new(), Vec::new()), wled_fx_sel: None, pending_sends: HashMap::new(), demo,
-            has_tray: false, hide_requested: false, logo, gamma, autostart_on: crate::autostart::is_on(),
+            has_tray: false, hide_requested: false, logo: None, gamma, autostart_on: crate::autostart::is_on(),
         };
         app.refresh_device_info();
         if prefs::get_bool("auto_start_sync", false) && !app.st.devices.is_empty() {
             app.start_sync();
         }
         app
+    }
+
+    /// A window opened: its egui context gets the fonts, the style and the logo.
+    pub fn attach(&mut self, ctx: &egui::Context) {
+        setup_style(ctx);
+        self.logo = crate::icons::rgba(crate::icons::ICON_256).map(|(w, h, rgba)| {
+            ctx.load_texture("logo", egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba), egui::TextureOptions::LINEAR)
+        });
+        self.ctx = ctx.clone();
+    }
+
+    /// The window closed: let its context (fonts, caches, images) go.
+    pub fn detach(&mut self) {
+        self.logo = None;
+        self.ctx = egui::Context::default();
+        for pv in self.previews.iter_mut() {
+            pv.lit = false;
+        }
     }
 
     fn info(&mut self, text: impl Into<String>) {

@@ -242,7 +242,15 @@ impl Shell {
 }
 
 impl window::Host for Shell {
-    fn logic(&mut self, _ctx: &egui::Context) {
+    fn attach(&mut self, ctx: &egui::Context) {
+        self.app.attach(ctx);
+    }
+
+    fn detach(&mut self) {
+        self.app.detach();
+    }
+
+    fn logic(&mut self) {
         if SHOW.swap(false, Ordering::SeqCst) {
             self.show_window();
         }
@@ -324,26 +332,24 @@ fn main() {
     if let Some((w, h, rgba)) = icons::rgba(icons::ICON_256) {
         vp = vp.with_icon(egui::IconData { rgba, width: w, height: h });
     }
-    let ctx = egui::Context::default();
-    let r = window::run(ctx, vp, |ctx| {
-        #[allow(unused_mut)]
-        let mut app = ui::App::new(ctx, demo);
+    #[allow(unused_mut)]
+    let mut app = ui::App::new(demo);
+    #[cfg(windows)]
+    let tray = tray::Tray::new();
+    #[cfg(windows)]
+    {
+        app.has_tray = tray.is_some();
+    }
+    let window = !tray_only || !app.has_tray;
+    let shell = Shell {
+        app,
         #[cfg(windows)]
-        let tray = tray::Tray::new();
-        #[cfg(windows)]
-        {
-            app.has_tray = tray.is_some();
-        }
-        let window = !tray_only || !app.has_tray;
-        Shell {
-            app,
-            #[cfg(windows)]
-            tray,
-            window,
-            raise: false,
-            quitting: false,
-        }
-    });
+        tray,
+        window,
+        raise: false,
+        quitting: false,
+    };
+    let r = window::run(vp, shell);
     if let Err(e) = r {
         eprintln!("window: {e}");
     }

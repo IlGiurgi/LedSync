@@ -36,7 +36,11 @@ pub fn wake() {
 /// What the window runner needs from the app.
 pub trait Host {
     /// Called on every frame and on every wake, also while there is no window.
-    fn logic(&mut self, ctx: &egui::Context);
+    fn logic(&mut self);
+    /// A window was opened with this new egui context (fonts, style and images are set up here).
+    fn attach(&mut self, ctx: &egui::Context);
+    /// The window was closed: drop everything that belongs to its egui context.
+    fn detach(&mut self);
     /// Draws the window.
     fn ui(&mut self, ui: &mut egui::Ui);
     /// The user closed the window: true = close it (LedSync keeps running if it has a tray icon).
@@ -58,7 +62,9 @@ struct Win {
 }
 
 pub struct Runner<H: Host> {
-    ctx: egui::Context,
+    /// Only while there is a window: a new one for each window, so fonts and caches go away with it.
+    ctx: Option<egui::Context>,
+    proxy: EventLoopProxy<UserEvent>,
     host: H,
     builder: egui::ViewportBuilder,
     sb: softbuffer::Context<OwnedDisplayHandle>,
@@ -69,17 +75,13 @@ pub struct Runner<H: Host> {
     idle_tick: Duration,
 }
 
-pub fn run<H: Host>(ctx: egui::Context, builder: egui::ViewportBuilder, make_host: impl FnOnce(&egui::Context) -> H) -> Result<(), String> {
+pub fn run<H: Host>(builder: egui::ViewportBuilder, host: H) -> Result<(), String> {
     let el = EventLoop::<UserEvent>::with_user_event().build().map_err(|e| e.to_string())?;
     let proxy = el.create_proxy();
     let _ = PROXY.set(proxy.clone());
-    ctx.set_request_repaint_callback(move |info| {
-        let _ = proxy.send_event(UserEvent::Repaint(Instant::now() + info.delay));
-    });
     let sb = softbuffer::Context::new(el.owned_display_handle()).map_err(|e| e.to_string())?;
-    let host = make_host(&ctx);
     let mut r = Runner {
-        ctx, host, builder, sb, win: None,
+        ctx: None, proxy, host, builder, sb, win: None,
         renderer: EguiSoftwareRender::new(ColorFieldOrder::Bgra),
         next_paint: Some(Instant::now()),
         idle_tick: Duration::from_millis(500),
@@ -96,7 +98,12 @@ impl<H: Host> Runner<H> {
             }
             return;
         }
-        let window = match egui_winit::create_window(&self.ctx, el, &self.builder) {
+        let ctx = egui::Context::default();
+        let proxy = self.proxy.clone();
+        ctx.set_request_repaint_callback(move |info| {
+            let _ = proxy.send_event(UserEvent::Repaint(Instant::now() + info.delay));
+        });
+        let window = match egui_winit::create_window(&ctx, el, &self.builder) {
             Ok(w) => Rc::new(w),
             Err(e) => {
                 eprintln!("window: {e}");
@@ -117,16 +124,22 @@ impl<H: Host> Runner<H> {
                 return;
             }
         };
-        let state = egui_winit::State::new(self.ctx.clone(), egui::ViewportId::ROOT, &window, Some(window.scale_factor() as f32), None, None);
+        self.host.attach(&ctx);
+        let state = egui_winit::State::new(ctx.clone(), egui::ViewportId::ROOT, &window, Some(window.scale_factor() as f32), None, None);
         window.set_visible(true);
         window.focus_window();
         self.win = Some(Win { surface, state, window });
+        self.ctx = Some(ctx);
         self.request_paint(Instant::now());
     }
 
     fn close(&mut self) {
         self.win = None;
-        self.renderer.release();
+        self.host.detach();
+        self.ctx = None;
+        // a new renderer: the old one's textures (the font atlas) belonged to the old context
+        self.renderer = EguiSoftwareRender::new(ColorFieldOrder::Bgra);
+        trim_memory();
     }
 
     fn request_paint(&mut self, at: Instant) {
@@ -136,7 +149,7 @@ impl<H: Host> Runner<H> {
     /// Logic (when there is no window to paint), window open/close, quit.
     fn tick(&mut self, el: &ActiveEventLoop) {
         if self.win.is_none() {
-            self.host.logic(&self.ctx);
+            self.host.logic();
         }
         if self.host.want_quit() {
             self.win = None;
@@ -152,12 +165,11 @@ impl<H: Host> Runner<H> {
     }
 
     fn paint(&mut self, el: &ActiveEventLoop) {
-        let Some(w) = &mut self.win else { return };
+        let (Some(w), Some(ctx)) = (&mut self.win, self.ctx.clone()) else { return };
         let t0 = Instant::now();
         let raw = w.state.take_egui_input(&w.window);
         let host = &mut self.host;
-        let ctx = self.ctx.clone();
-        host.logic(&ctx);
+        host.logic();
         let out = ctx.run_ui(raw, |ui| host.ui(ui));
         w.state.handle_platform_output_with_event_loop(&w.window, el, out.platform_output);
         if let Some(vo) = out.viewport_output.get(&egui::ViewportId::ROOT) {
@@ -199,6 +211,19 @@ impl<H: Host> Runner<H> {
             let t4 = Instant::now();
             eprintln!("ui {:?} tess {:?} canvas {:?} blit {:?} present {:?} all {everything} tiles {}", t1 - t0, t2 - t1, tc - t2, t3 - tc, t4 - t3, damage.len());
         }
+    }
+}
+
+/// Gives the memory freed with the window back to Windows right away (otherwise it is only
+/// handed back when Windows needs it, and Task Manager keeps showing it).
+fn trim_memory() {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::System::Memory::{GetProcessHeap, HeapCompact};
+        use windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet;
+        use windows_sys::Win32::System::Threading::GetCurrentProcess;
+        HeapCompact(GetProcessHeap(), 0);
+        K32EmptyWorkingSet(GetCurrentProcess());
     }
 }
 
