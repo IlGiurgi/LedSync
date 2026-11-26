@@ -22,27 +22,24 @@ mod prefs;
 mod settings;
 mod tuning;
 mod ui;
+mod window;
 #[cfg(test)]
 mod golden_test;
 
-use eframe::egui;
 #[cfg(windows)]
 use i18n::t;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::OnceLock;
+
 
 /// Local port used only to tell an already running LedSync to show its window.
 const INSTANCE_PORT: u16 = 47913;
 
-static CTX: OnceLock<egui::Context> = OnceLock::new();
 static SHOW: AtomicBool = AtomicBool::new(false);
 
 fn wake() {
-    if let Some(c) = CTX.get() {
-        c.request_repaint();
-    }
+    window::wake();
 }
 
 /// True if this is the only LedSync; otherwise asks the running one to show itself and returns false.
@@ -225,45 +222,29 @@ struct Shell {
     app: ui::App,
     #[cfg(windows)]
     tray: Option<tray::Tray>,
-    visible: bool,
+    window: bool,
+    raise: bool,
     quitting: bool,
-    /// eframe shows the window after its first frame: started with --tray, hide it again.
-    hide_frames: u8,
 }
 
 impl Shell {
-    fn show_window(&mut self, ctx: &egui::Context) {
-        self.visible = true;
-        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-        ctx.request_repaint();
+    fn show_window(&mut self) {
+        self.window = true;
+        self.raise = true;
     }
 
-    fn hide_window(&mut self, ctx: &egui::Context) {
-        self.visible = false;
-        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-    }
-
-    fn quit(&mut self, ctx: &egui::Context) {
+    fn quit(&mut self) {
         self.quitting = true;
         engine::stop();
         #[cfg(windows)]
         drop(self.tray.take());
-        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }
 
-impl eframe::App for Shell {
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if self.hide_frames > 0 {
-            self.hide_frames -= 1;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-            ctx.request_repaint();
-        }
+impl window::Host for Shell {
+    fn logic(&mut self, _ctx: &egui::Context) {
         if SHOW.swap(false, Ordering::SeqCst) {
-            self.hide_frames = 0;
-            self.show_window(ctx);
+            self.show_window();
         }
         #[cfg(windows)]
         {
@@ -271,39 +252,49 @@ impl eframe::App for Shell {
                 match c {
                     tray::Cmd::Toggle => self.app.toggle(),
                     tray::Cmd::Next => engine::next_effect(),
-                    tray::Cmd::Open => self.show_window(ctx),
-                    tray::Cmd::Quit => self.quit(ctx),
+                    tray::Cmd::Open => self.show_window(),
+                    tray::Cmd::Quit => self.quit(),
                 }
             }
             if let Some(tr) = &mut self.tray {
                 tr.update();
             }
         }
-        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
-            if self.app.has_tray {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                if !self.app.show_tray_hint_once() {
-                    self.hide_window(ctx);
-                }
-            } else {
-                engine::stop();
-            }
-        }
         if std::mem::take(&mut self.app.hide_requested) {
-            self.hide_window(ctx);
-        }
-        // keep the tray menu label fresh while hidden
-        ctx.request_repaint_after(std::time::Duration::from_millis(500));
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        if self.visible {
-            self.app.draw(ui);
+            self.window = false;
         }
     }
 
-    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        egui::Rgba::from(ui::BG).to_array()
+    fn ui(&mut self, ui: &mut egui::Ui) {
+        self.app.draw(ui);
+    }
+
+    fn close_requested(&mut self) -> bool {
+        if !self.app.has_tray {
+            self.quit();
+            return true;
+        }
+        // the first time, explain where LedSync went (the window closes after OK)
+        if !self.app.show_tray_hint_once() {
+            self.window = false;
+        }
+        !self.window
+    }
+
+    fn want_window(&self) -> bool {
+        self.window
+    }
+
+    fn take_raise(&mut self) -> bool {
+        std::mem::take(&mut self.raise)
+    }
+
+    fn want_quit(&self) -> bool {
+        self.quitting
+    }
+
+    fn clear_color(&self) -> [u8; 3] {
+        [ui::BG.r(), ui::BG.g(), ui::BG.b()]
     }
 }
 
@@ -329,31 +320,30 @@ fn main() {
         .with_title("LedSync")
         .with_inner_size([1180.0, 820.0])
         .with_min_inner_size([980.0, 640.0])
-        ;
+        .with_visible(false);
     if let Some((w, h, rgba)) = icons::rgba(icons::ICON_256) {
         vp = vp.with_icon(egui::IconData { rgba, width: w, height: h });
     }
-    let options = eframe::NativeOptions { viewport: vp, centered: true, ..Default::default() };
-    let r = eframe::run_native("LedSync", options, Box::new(move |cc| {
-        let _ = CTX.set(cc.egui_ctx.clone());
+    let ctx = egui::Context::default();
+    let r = window::run(ctx, vp, |ctx| {
         #[allow(unused_mut)]
-        let mut app = ui::App::new(cc, demo);
+        let mut app = ui::App::new(ctx, demo);
         #[cfg(windows)]
         let tray = tray::Tray::new();
         #[cfg(windows)]
         {
             app.has_tray = tray.is_some();
         }
-        let visible = !tray_only || !app.has_tray;
-        Ok(Box::new(Shell {
+        let window = !tray_only || !app.has_tray;
+        Shell {
             app,
             #[cfg(windows)]
             tray,
-            visible,
+            window,
+            raise: false,
             quitting: false,
-            hide_frames: if visible { 0 } else { 3 },
-        }))
-    }));
+        }
+    });
     if let Err(e) = r {
         eprintln!("window: {e}");
     }

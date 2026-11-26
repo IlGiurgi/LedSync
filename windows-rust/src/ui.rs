@@ -12,7 +12,7 @@ use crate::lights::{self, hue, wled, yeelight};
 use crate::prefs;
 use crate::settings::Settings;
 use crate::tuning::{self, Tuning};
-use eframe::egui::{self, pos2, vec2, Align, Align2, Color32, CornerRadius, FontId, Id, Layout, Mesh, Pos2, Rect, RichText, Sense, Stroke, Ui};
+use egui::{self, pos2, vec2, Align, Align2, Color32, CornerRadius, FontId, Id, Layout, Mesh, Pos2, Rect, RichText, Sense, Stroke, Ui};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -106,19 +106,19 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, demo: bool) -> Self {
-        setup_style(&cc.egui_ctx);
+    pub fn new(ctx: &egui::Context, demo: bool) -> Self {
+        setup_style(ctx);
         let (tx, rx) = channel();
         let st = Settings::load();
         let logo = crate::icons::rgba(crate::icons::ICON_256).map(|(w, h, rgba)| {
-            cc.egui_ctx.load_texture("logo", egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba), egui::TextureOptions::LINEAR)
+            ctx.load_texture("logo", egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba), egui::TextureOptions::LINEAR)
         });
         let mut gamma = [0u8; 256];
         for (i, g) in gamma.iter_mut().enumerate() {
             *g = crate::jmath::round(255.0 * (i as f64 / 255.0).powf(0.55)) as u8;
         }
         let mut app = App {
-            st, tx, rx, ctx: cc.egui_ctx.clone(), tab: Tab::Effects, dialogs: Vec::new(), discovered: Vec::new(),
+            st, tx, rx, ctx: ctx.clone(), tab: Tab::Effects, dialogs: Vec::new(), discovered: Vec::new(),
             discovered_kind: HashMap::new(), wled_ok: HashSet::new(), searching: false,
             previews: (0..effects::COUNT).map(|_| Preview { fx: DirectEffects::default(), px: vec![0; PREVIEW_LEDS * 3], lit: false }).collect(),
             last_frame_no: 0, wled_fx: (Vec::new(), Vec::new()), wled_fx_sel: None, pending_sends: HashMap::new(), demo,
@@ -794,6 +794,7 @@ impl App {
         let (sx, sy, sh) = (r.left() + 12.0, r.bottom() - 21.0, 8.0);
         let lw = inner / PREVIEW_LEDS as f32;
         let pv = &self.previews[effect];
+        let painter = ui.painter_at(Rect::from_min_size(pos2(sx, sy), vec2(inner, sh)));
         for i in 0..PREVIEW_LEDS {
             let c = if pv.lit {
                 let g = &self.gamma;
@@ -1020,7 +1021,7 @@ impl App {
         let frame = engine::LIVE.frame.lock().unwrap().clone();
         self.step_previews(frame.as_ref());
         if engine::running() || self.searching {
-            ui.ctx().request_repaint_after(Duration::from_millis(20));
+            ui.ctx().request_repaint_after(Duration::from_millis(33));
         }
         let ctx = ui.ctx().clone();
         egui::Frame::new().fill(BG).inner_margin(egui::Margin { left: 18, right: 18, top: 16, bottom: 16 }).show(ui, |ui| {
@@ -1346,7 +1347,7 @@ fn centered_text(ui: &mut Ui, text: &str, size: f32, color: Color32) {
     job.halign = Align::Center;
     let galley = ui.painter().layout_job(job);
     let (rect, _) = ui.allocate_exact_size(vec2(w, galley.size().y), Sense::hover());
-    ui.painter().galley(pos2(rect.center().x, rect.top()), galley, color);
+    ui.painter_at(rect.expand(1.0)).galley(pos2(rect.center().x, rect.top()), galley, color);
 }
 
 /// Paints a text cut with "…" to fit the width.
@@ -1404,11 +1405,11 @@ fn lerp_stops(stops: &[Color32], u: f32) -> Color32 {
 fn power_button(ui: &mut Ui, on: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(136.0, 136.0), Sense::click());
     let resp = resp.on_hover_text(t("Avvia / ferma", "Start / stop")).on_hover_cursor(egui::CursorIcon::PointingHand);
-    let painter = ui.painter();
+    let painter = ui.painter_at(rect);
     let c = rect.center();
     let d = 132.0;
     if on {
-        gradient_rounded(painter, Rect::from_center_size(c, vec2(d, d)), d / 2.0, &[ACCENT, ACCENT_2]);
+        gradient_rounded(&painter, Rect::from_center_size(c, vec2(d, d)), d / 2.0, &[ACCENT, ACCENT_2]);
     } else {
         painter.circle_filled(c, d / 2.0, if resp.hovered() { Color32::from_rgb(0x2A, 0x2F, 0x3E) } else { CARD_2 });
         painter.circle_stroke(c, d / 2.0 - 1.5, Stroke::new(2.5, ACCENT));
@@ -1428,7 +1429,8 @@ fn bars(ui: &mut Ui, frame: Option<&Frame>) {
     let w = ui.available_width();
     let h = 80.0;
     let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
-    let painter = ui.painter();
+    // its own clip rect: a separate mesh, so the rest of the column is not redrawn with every beat
+    let painter = ui.painter_at(rect);
     let gap = w * 0.012;
     let bw = (w - gap * 15.0) / 16.0;
     let tu = tuning::snapshot();
