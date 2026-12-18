@@ -200,13 +200,11 @@ impl<H: Host> Runner<H> {
             self.renderer.blit_changed_to_buffer(&mut target, [b, g, r, 0], everything)
         };
         let t3 = Instant::now();
-        if !damage.is_empty() {
-            let rects: Vec<softbuffer::Rect> = damage.iter().filter_map(|d| Some(softbuffer::Rect {
-                x: d[0] as u32, y: d[1] as u32, width: NonZeroU32::new(d[2] as u32)?, height: NonZeroU32::new(d[3] as u32)?,
-            })).collect();
-            w.window.pre_present_notify();
-            let _ = if everything { buf.present() } else { buf.present_with_damage(&rects) };
-        }
+        // Only the changed tiles are redrawn into the buffer, but the whole buffer is always copied to the
+        // window: Windows asks for a repaint whenever part of the window was covered, minimised or moved
+        // off screen, and those parts would otherwise stay black.
+        w.window.pre_present_notify();
+        let _ = buf.present();
         if *PROF {
             let t4 = Instant::now();
             eprintln!("ui {:?} tess {:?} canvas {:?} blit {:?} present {:?} all {everything} tiles {}", t1 - t0, t2 - t1, tc - t2, t3 - tc, t4 - t3, damage.len());
