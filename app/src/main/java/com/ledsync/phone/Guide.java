@@ -92,7 +92,6 @@ final class Guide {
         if (w != null) w.setBackgroundDrawable(new ColorDrawable(BG));
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
         root.setPadding(dp(a, 24), dp(a, 40), dp(a, 24), dp(a, 28));
 
         TextView skip = text(a, L.t("Salta", "Skip"), 15, TEXT_2, true);
@@ -123,6 +122,7 @@ final class Guide {
         root.addView(nav, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         int[] at = {0};
+        int[] dir = {0};
         Runnable[] show = new Runnable[1];
         show[0] = () -> {
             String[] p = pages[at[0]];
@@ -152,16 +152,27 @@ final class Guide {
                 lp.leftMargin = lp.rightMargin = dp(a, 4);
                 dots.addView(dot, lp);
             }
+            // the new page slides in from the side we are going to, the icon pops
+            page.setAlpha(0f);
+            page.setTranslationX(dir[0] * dp(a, 48));
+            page.animate().alpha(1f).translationX(0).setDuration(420).setInterpolator(Motion.EASE_OUT).start();
+            Motion.pop(icon);
             back.setVisibility(at[0] == 0 ? View.INVISIBLE : View.VISIBLE);
             next.setText(at[0] == pages.length - 1 ? L.t("Inizia", "Get started") : L.t("Avanti", "Next"));
         };
-        back.setOnClickListener(v -> { if (at[0] > 0) { at[0]--; show[0].run(); } });
+        back.setOnClickListener(v -> { if (at[0] > 0) { at[0]--; dir[0] = -1; show[0].run(); } });
         next.setOnClickListener(v -> {
-            if (at[0] < pages.length - 1) { at[0]++; show[0].run(); } else d.dismiss();
+            if (at[0] < pages.length - 1) { at[0]++; dir[0] = 1; show[0].run(); } else d.dismiss();
         });
+        Motion.press(back);
+        Motion.press(next);
         skip.setOnClickListener(v -> d.dismiss());
         d.setOnDismissListener(x -> { if (onDone != null) onDone.run(); });
-        d.setContentView(root);
+        // the same drifting coloured lights as the main screen, behind the pages
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(a);
+        frame.addView(new LiveViews.Aurora(a), new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        frame.addView(root, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        d.setContentView(frame);
         show[0].run();
         d.show();
     }

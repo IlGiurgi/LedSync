@@ -80,8 +80,11 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService net = Executors.newSingleThreadExecutor();
 
-    private TextView powerButton, statusView;
-    private BarsView bars;
+    private LiveViews.PowerOrb power;
+    private TextView statusView;
+    private View statusDot;
+    private LiveViews.Bars bars;
+    private LiveViews.Aurora aurora;
     private LinearLayout deviceChips;
     private final List<View> effectTiles = new ArrayList<>();
     private final List<View> gradientChips = new ArrayList<>();
@@ -105,7 +108,6 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(20), dp(16), dp(32));
-        root.setBackgroundColor(BG);
 
         // ---- header
         LinearLayout head = row();
@@ -116,9 +118,14 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(dp(46), dp(46));
         llp.rightMargin = dp(12);
         head.addView(logo, llp);
-        TextView title = text("LedSync", 28, TEXT, true);
+        LiveViews.GlowTitle title = new LiveViews.GlowTitle(this);
+        title.setText("LedSync");
+        title.setTextSize(30);
+        title.setTextColor(TEXT);
+        title.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+        title.setLetterSpacing(-0.01f);
         head.addView(title, weight());
-        TextView info = text("ⓘ", 26, TEXT_2, false);
+        TextView info = Motion.press(text("ⓘ", 26, TEXT_2, false));
         info.setPadding(dp(12), dp(4), dp(4), dp(4));
         info.setContentDescription(L.t("Come funziona", "How it works"));
         info.setOnClickListener(v -> Guide.showGuide(this));
@@ -128,6 +135,7 @@ public class MainActivity extends Activity {
         lb.setCornerRadius(dp(12));
         lb.setStroke(dp(1), 0x33FFFFFF);
         lang.setBackground(lb);
+        Motion.press(lang);
         lang.setContentDescription(L.t("Lingua", "Language"));
         lang.setOnClickListener(v -> chooseLanguage());
         head.addView(lang);
@@ -140,16 +148,38 @@ public class MainActivity extends Activity {
         // ---- power + visualiser
         LinearLayout hero = card();
         hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        powerButton = text("", 18, Color.WHITE, true);
-        powerButton.setGravity(Gravity.CENTER);
-        powerButton.setOnClickListener(v -> onToggle());
-        hero.addView(powerButton, new LinearLayout.LayoutParams(dp(132), dp(132)));
-        statusView = text("", 13, TEXT_2, false);
+        hero.setClipChildren(false);
+        power = new LiveViews.PowerOrb(this);
+        power.startText = L.t("AVVIA", "START");
+        power.stopText = L.t("FERMA", "STOP");
+        power.setContentDescription(power.startText);
+        power.setOnClickListener(v -> onToggle());
+        Motion.press(power);
+        hero.addView(power, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(230)));
+        // status line with a small light that pulses while the app is listening
+        LinearLayout statusRow = row();
+        statusRow.setGravity(Gravity.CENTER);
+        statusRow.setPadding(dp(14), dp(8), dp(14), dp(8));
+        GradientDrawable sb = new GradientDrawable();
+        sb.setColor(0x14FFFFFF);
+        sb.setCornerRadius(dp(20));
+        statusRow.setBackground(sb);
+        statusDot = new View(this);
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setColor(TEXT_2);
+        statusDot.setBackground(dot);
+        LinearLayout.LayoutParams dlp0 = new LinearLayout.LayoutParams(dp(8), dp(8));
+        dlp0.rightMargin = dp(8);
+        statusRow.addView(statusDot, dlp0);
+        statusView = text("", 13, TEXT, false);
         statusView.setGravity(Gravity.CENTER);
-        statusView.setPadding(0, dp(12), 0, dp(12));
-        hero.addView(statusView, matchWrap());
-        bars = new BarsView(this);
-        hero.addView(bars, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(90)));
+        statusRow.addView(statusView);
+        LinearLayout.LayoutParams srp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        srp.bottomMargin = dp(14);
+        hero.addView(statusRow, srp);
+        bars = new LiveViews.Bars(this);
+        hero.addView(bars, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96)));
         root.addView(hero, cardParams());
 
         // ---- devices
@@ -272,15 +302,28 @@ public class MainActivity extends Activity {
 
         // ---- advanced (collapsed)
         LinearLayout adv = card();
-        TextView advTitle = sectionTitle(L.t("Regolazioni avanzate  ▾", "Advanced settings  ▾"));
-        adv.addView(advTitle);
+        LinearLayout advHead = row();
+        advHead.setGravity(Gravity.CENTER_VERTICAL);
+        TextView advTitle = sectionTitle(L.t("Regolazioni avanzate", "Advanced settings"));
+        advTitle.setPadding(0, 0, 0, 0);
+        advHead.addView(advTitle, weight());
+        TextView arrow = text("⌄", 22, TEXT_2, false);
+        arrow.setGravity(Gravity.CENTER);
+        advHead.addView(arrow, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        adv.addView(advHead, matchWrap());
         LinearLayout advBody = new LinearLayout(this);
         advBody.setOrientation(LinearLayout.VERTICAL);
+        advBody.setPadding(0, dp(8), 0, 0);
         advBody.setVisibility(View.GONE);
-        advTitle.setOnClickListener(v -> {
+        Motion.animateLayout(adv);
+        advHead.setOnClickListener(v -> {
             boolean show = advBody.getVisibility() != View.VISIBLE;
             advBody.setVisibility(show ? View.VISIBLE : View.GONE);
-            advTitle.setText(show ? L.t("Regolazioni avanzate  ▴", "Advanced settings  ▴") : L.t("Regolazioni avanzate  ▾", "Advanced settings  ▾"));
+            arrow.animate().rotation(show ? 180 : 0).setDuration(300).setInterpolator(Motion.EASE_OUT).start();
+            if (show) {
+                advBody.setAlpha(0f);
+                advBody.animate().alpha(1f).setDuration(350).start();
+            }
         });
         buildAdvanced(advBody);
         adv.addView(advBody, matchWrap());
@@ -292,15 +335,24 @@ public class MainActivity extends Activity {
         root.addView(note);
 
         ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(BG);
+        sv.setVerticalScrollBarEnabled(false);
         sv.addView(root);
-        setContentView(sv);
+        // slow coloured lights behind everything, moving a little slower than the page when scrolling
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        aurora = new LiveViews.Aurora(this);
+        frame.addView(aurora, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        frame.addView(sv, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        sv.setOnScrollChangeListener((v, x, y, ox, oy) -> aurora.setScroll(y));
+        setContentView(frame);
         mainScroll = sv;
         // after loading a favourite the screen is rebuilt: come back to the same place instead of the top
         if (restoreScrollY > 0) {
             int y = restoreScrollY;
             restoreScrollY = 0;
             sv.post(() -> sv.scrollTo(0, y));
+        } else {
+            // the sections glide in one after the other
+            Motion.enterStaggered(root, dp(36));
         }
         // first launch: a short welcome that explains how the app works
         if (savedInstanceState == null && !prefs.getBoolean("welcome_seen", false)) {
@@ -511,6 +563,7 @@ public class MainActivity extends Activity {
         t.addView(preview.strip(this, index), plp);
         t.setMinimumHeight(dp(72));
         t.setOnClickListener(v -> selectEffect(index));
+        Motion.press(t);
         t.setTag(index);
         effectTiles.add(t);
         return t;
@@ -601,6 +654,7 @@ public class MainActivity extends Activity {
         t.addView(sub);
         t.setMinimumHeight(dp(72));
         t.setOnClickListener(v -> showAllEffects());
+        Motion.press(t);
         moreTileView = t;
         return t;
     }
@@ -673,6 +727,8 @@ public class MainActivity extends Activity {
         updateHueVisibility();
     }
 
+    private View selectedTile;
+
     private void updateEffectTiles() {
         if (moreTileView != null) {
             boolean other = true;
@@ -686,17 +742,21 @@ public class MainActivity extends Activity {
             if (!other) d.setColor(CARD_2);
             d.setCornerRadius(dp(16));
             d.setStroke(dp(other ? 2 : 1), other ? ACCENT : 0x22FFFFFF);
-            moreTileView.setBackground(d);
+            moreTileView.setBackground(Motion.ripple(d));
         }
         for (View t : effectTiles) {
             boolean sel = (int) t.getTag() == Tuning.directEffect;
+            // the chosen tile glows in the colours of its own effect
+            int c0 = LiveViews.palette(0), c1 = LiveViews.palette(1);
             GradientDrawable d = sel
-                    ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x558B5CF6, 0x55EC4899})
+                    ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{LiveViews.withAlpha(c0, 0.38f), LiveViews.withAlpha(c1, 0.22f)})
                     : new GradientDrawable();
             if (!sel) d.setColor(CARD_2);
             d.setCornerRadius(dp(16));
-            d.setStroke(dp(sel ? 2 : 1), sel ? ACCENT : 0x22FFFFFF);
-            t.setBackground(d);
+            d.setStroke(dp(sel ? 2 : 1), sel ? LiveViews.lerpColor(LiveViews.lerpColor(c0, ACCENT, 0.4f), 0xFFFFFFFF, 0.25f) : 0x1FFFFFFF);
+            t.setBackground(Motion.ripple(d));
+            if (sel && t != selectedTile) Motion.pop(t);
+            if (sel) selectedTile = t;
         }
     }
 
@@ -721,7 +781,9 @@ public class MainActivity extends Activity {
             Tuning.gradient = index;
             save("d_gradient", index);
             updateGradientChips();
+            updateEffectTiles(); // the chosen tile takes the new colours
         });
+        Motion.press(chip);
         gradientChips.add(chip);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = dp(6);
@@ -738,6 +800,9 @@ public class MainActivity extends Activity {
             d.setStroke(dp(2), sel ? Color.WHITE : Color.TRANSPARENT);
             c.setBackground(d);
             ((TextView) ((LinearLayout) c).getChildAt(1)).setTextColor(sel ? TEXT : TEXT_2);
+            View swatch = ((LinearLayout) c).getChildAt(0);
+            swatch.animate().scaleX(sel ? 1.06f : 0.94f).scaleY(sel ? 1.06f : 0.94f).alpha(sel ? 1f : 0.75f)
+                    .setDuration(320).setInterpolator(new android.view.animation.OvershootInterpolator(2.5f)).start();
         }
     }
 
@@ -830,12 +895,22 @@ public class MainActivity extends Activity {
         r.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable d = new GradientDrawable();
         d.setColor(added ? CARD_2 : Color.TRANSPARENT);
-        d.setCornerRadius(dp(14));
+        d.setCornerRadius(dp(16));
         if (!added) d.setStroke(dp(1), 0x44FFFFFF, dp(6), dp(4));
-        r.setBackground(d);
+        else d.setStroke(dp(1), 0x14FFFFFF);
+        r.setBackground(Motion.ripple(d));
         TextView ic = text(icon, 16, added ? 0xFF34D399 : ACCENT, true);
         ic.setPadding(0, 0, dp(12), 0);
         r.addView(ic);
+        // a light that breathes while the app is sending to this device
+        if (added && "●".equals(icon) && CaptureService.running && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            android.animation.ObjectAnimator glow = android.animation.ObjectAnimator.ofFloat(ic, View.ALPHA, 1f, 0.3f);
+            glow.setDuration(700);
+            glow.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            glow.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            glow.start();
+        }
+        Motion.press(r);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.addView(text(title, 15, TEXT, true));
@@ -1494,16 +1569,10 @@ public class MainActivity extends Activity {
             if (on != lastShownRunning || firstRefresh) {
                 firstRefresh = false;
                 lastShownRunning = on;
-                GradientDrawable d = on
-                        ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{ACCENT, ACCENT_2})
-                        : new GradientDrawable();
-                d.setShape(GradientDrawable.OVAL);
-                if (!on) {
-                    d.setColor(CARD_2);
-                    d.setStroke(dp(2), ACCENT);
-                }
-                powerButton.setBackground(d);
-                powerButton.setText(on ? L.t("■\nFerma", "■\nStop") : L.t("▶\nAvvia", "▶\nStart"));
+                power.setOn(on);
+                ((GradientDrawable) statusDot.getBackground()).setColor(on ? 0xFF34D399 : TEXT_2);
+                pulseStatusDot(on);
+                renderDevices(); // device lights start or stop breathing
             }
             if (Tuning.directEffect != shownEffect) {
                 shownEffect = Tuning.directEffect;
@@ -1511,13 +1580,54 @@ public class MainActivity extends Activity {
                 updateHueVisibility();
             }
             String s = CaptureService.status;
-            statusView.setText(on || s.startsWith(L.t("Errore", "Error")) || s.startsWith(L.t("Permesso", "Permission")) || s.startsWith(L.t("Fermato", "Stopped"))
+            setStatus(on || s.startsWith(L.t("Errore", "Error")) || s.startsWith(L.t("Permesso", "Permission")) || s.startsWith(L.t("Fermato", "Stopped"))
                     ? s : L.t("Pronto. Fai partire la musica e premi Avvia.", "Ready. Play some music and tap Start."));
             AudioAnalyzer a = CaptureService.analyzer;
             bars.update(on && a != null ? a : null);
+            // the animated views draw themselves frame by frame; make sure they are going after a pause
+            power.invalidate();
+            bars.invalidate();
+            aurora.invalidate();
             ui.postDelayed(this, 50);
         }
     };
+
+    private String shownStatus = "";
+    private boolean statusFading;
+
+    private void setStatus(String s) {
+        if (s.equals(shownStatus)) return;
+        String old = shownStatus;
+        shownStatus = s;
+        if (statusFading) return; // the fade in progress picks up the newest text at its end
+        // a soft cross-fade for real changes, not for the numbers that update all the time
+        boolean bigChange = old.isEmpty() || !s.regionMatches(0, old, 0, Math.min(10, Math.min(s.length(), old.length())));
+        if (!bigChange) { statusView.setText(s); return; }
+        statusFading = true;
+        statusView.animate().alpha(0f).translationY(-dp(4)).setDuration(120).withEndAction(() -> {
+            statusView.setText(shownStatus);
+            statusView.setTranslationY(dp(4));
+            statusFading = false;
+            statusView.animate().alpha(1f).translationY(0).setDuration(220).setInterpolator(Motion.EASE_OUT).start();
+        }).start();
+    }
+
+    private android.animation.ObjectAnimator dotPulse;
+
+    /** The status light breathes while the app is listening (not when the phone has animations turned off). */
+    private void pulseStatusDot(boolean on) {
+        if (dotPulse != null) { dotPulse.cancel(); dotPulse = null; }
+        statusDot.setScaleX(1); statusDot.setScaleY(1); statusDot.setAlpha(1);
+        if (!on || !android.animation.ValueAnimator.areAnimatorsEnabled()) return;
+        dotPulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(statusDot,
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.5f),
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.5f),
+                android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 1f, 0.45f));
+        dotPulse.setDuration(650);
+        dotPulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        dotPulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        dotPulse.start();
+    }
 
     private void onToggle() {
         if (CaptureService.running) {
@@ -1724,6 +1834,12 @@ public class MainActivity extends Activity {
     private TextView sectionTitle(String s) {
         TextView t = text(s, 18, TEXT, true);
         t.setPadding(0, 0, 0, dp(12));
+        // a short violet-pink bar in front of each section name
+        GradientDrawable mark = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{ACCENT, ACCENT_2});
+        mark.setCornerRadius(dp(2));
+        mark.setBounds(0, 0, dp(4), dp(18));
+        t.setCompoundDrawablesRelative(mark, null, null, null);
+        t.setCompoundDrawablePadding(dp(10));
         return t;
     }
 
@@ -1738,9 +1854,10 @@ public class MainActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(18), dp(18), dp(18), dp(18));
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(CARD);
-        d.setCornerRadius(dp(24));
+        // frosted glass: the coloured lights behind shine through a little
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xD01B1E29, 0xE0141720});
+        d.setCornerRadius(dp(26));
+        d.setStroke(dp(1), 0x1CFFFFFF);
         c.setBackground(d);
         return c;
     }
@@ -1778,10 +1895,11 @@ public class MainActivity extends Activity {
         GradientDrawable d = primary
                 ? new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{ACCENT, ACCENT_2})
                 : new GradientDrawable();
-        if (!primary) d.setColor(CARD_2);
-        d.setCornerRadius(dp(14));
-        b.setBackground(d);
+        if (!primary) { d.setColor(CARD_2); d.setStroke(dp(1), 0x14FFFFFF); }
+        d.setCornerRadius(dp(16));
+        b.setBackground(Motion.ripple(d));
         b.setOnClickListener(click);
+        Motion.press(b);
         return b;
     }
 
@@ -1847,42 +1965,5 @@ public class MainActivity extends Activity {
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
-    }
-
-    /** 16-band visualiser mirroring what the app hears. */
-    static class BarsView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final int[] values = new int[16];
-        private final RectF rect = new RectF();
-
-        BarsView(Context c) {
-            super(c);
-        }
-
-        void update(AudioAnalyzer a) {
-            if (a == null) java.util.Arrays.fill(values, 0);
-            else System.arraycopy(a.lastBands, 0, values, 0, 16);
-            invalidate();
-        }
-
-        @Override
-        protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight();
-            float gap = w * 0.012f;
-            float bw = (w - gap * 15) / 16f;
-            float r = bw / 2;
-            for (int i = 0; i < 16; i++) {
-                float x = i * (bw + gap);
-                paint.setColor(0x1AFFFFFF);
-                rect.set(x, 0, x + bw, h);
-                c.drawRoundRect(rect, r, r, paint);
-                float bh = Math.max(bw, h * values[i] / 255f);
-                // the colours of the effect that is playing (gradient, or the hue for Bass pulse)
-                int col = 0xFF000000 | DirectEffects.previewColor(Tuning.directEffect, i / 15.0);
-                paint.setColor(values[i] == 0 ? (col & 0x00FFFFFF) | 0x33000000 : col);
-                rect.set(x, h - bh, x + bw, h);
-                c.drawRoundRect(rect, r, r, paint);
-            }
-        }
     }
 }
