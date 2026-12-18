@@ -333,7 +333,9 @@ public final class DirectEffects {
         for (int i = 0; i < len; i++) {
             dropHold[i] += ((out[i] & 255) - dropHold[i]) * follow;
             float v = dropHold[i] * dim;
-            out[i] = toByte(v + (255 - v) * flash);
+            int px = i / 3;
+            boolean dark = flashOnlyTime && (px < timeMask.length ? !timeMask[px] : px - timeMask.length >= timeMaskDots);
+            out[i] = dark ? 0 : toByte(v + (255 - v) * flash);
         }
     }
 
@@ -396,6 +398,7 @@ public final class DirectEffects {
     public void renderMatrix(int effect, int n, int w, double hue, byte[] out) {
         renderGrid(effect, n, w, hue, out);
         int h = Math.max(1, n / w);
+        flashOnlyTime = false;
         if (Tuning.clockTimeOnly && w == 11 && h == 10 && effect != WORDS) timeOnly(out, n, w, h);
     }
 
@@ -566,12 +569,18 @@ public final class DirectEffects {
     private final boolean[] timeMask = new boolean[110];
     private int timeMaskMinute = -1, timeMaskDots;
     private float[] clockPx = new float[0];
+    /** "Effect on the whole clock": frames left with the time mask open (0 = closed). */
+    private int unmaskLeft;
+    /** The white drop flash ({@link #applyDrop}) stays on the time too, while only the time is shown. */
+    private boolean flashOnlyTime;
+    private static final int UNMASK_FRAMES = 250, UNMASK_FADE = 25;   // 5 s, half a second to open and close
 
     /**
      * "Only the time" on the Italian 11x10 word clock, like the clock's own "color only time" setting: the
      * effect shows only on the letters of the current time (always faintly lit while music plays, so the time
-     * stays readable) and on its minute dots. On a drop or a comeback of the bass the whole clock lights up
-     * for a few seconds (same show as "Words on the beat"), then it goes back to the time.
+     * stays readable) and on its minute dots. On a drop or a comeback of the bass, depending on
+     * {@link Tuning#clockDrop}: nothing, the whole clock lights up for a few seconds (same show as "Words on the
+     * beat"), or the effect itself shows on the whole clock for 5 s; then it goes back to the time.
      */
     private void timeOnly(byte[] out, int n, int w, int h) {
         setupWords(w, w * h);
@@ -589,11 +598,22 @@ public final class DirectEffects {
         if (clockPx.length != cells * 3) clockPx = new float[cells * 3];
         double glow = 0.12 * Math.min(1, presence() * 3);
         int[] base = gradient(0.3);
+        int mode = Tuning.clockDrop;
+        if (liftNow && mode == Tuning.CLOCK_DROP_SHOW) { showAge = 0; showBeatFrame = frame; }
+        if (liftNow && mode == Tuning.CLOCK_DROP_EFFECT) unmaskLeft = UNMASK_FRAMES;
+        if (mode != Tuning.CLOCK_DROP_SHOW) showAge = -1;
+        if (mode != Tuning.CLOCK_DROP_EFFECT || silent) unmaskLeft = 0;
+        // how open the mask is: 0 only the time, 1 the effect everywhere
+        float open = unmaskLeft <= 0 ? 0 : Math.min(1, Math.min(UNMASK_FRAMES - unmaskLeft + 1, unmaskLeft) / (float) UNMASK_FADE);
+        if (unmaskLeft > 0) unmaskLeft--;
         long r = 0, g = 0, b = 0;
         int lit = 0;
         for (int i = 0; i < cells; i++) {
-            for (int ch = 0; ch < 3; ch++)
-                clockPx[i * 3 + ch] = timeMask[i] ? Math.max(out[i * 3 + ch] & 255, (float) (base[ch] * glow)) : 0;
+            for (int ch = 0; ch < 3; ch++) {
+                float raw = out[i * 3 + ch] & 255;
+                float masked = timeMask[i] ? Math.max(raw, (float) (base[ch] * glow)) : 0;
+                clockPx[i * 3 + ch] = masked + (raw - masked) * open;
+            }
             if (timeMask[i]) {
                 r += (long) clockPx[i * 3]; g += (long) clockPx[i * 3 + 1]; b += (long) clockPx[i * 3 + 2];
                 lit++;
@@ -604,12 +624,18 @@ public final class DirectEffects {
         dotLevel = 1;
         dotRgb = (Math.min(255, (int) (r * k)) << 16) | (Math.min(255, (int) (g * k)) << 8) | Math.min(255, (int) (b * k));
         int dots = timeMaskDots;
-        if (liftNow && Tuning.dropEffects) { showAge = 0; showBeatFrame = frame; }
+        if (open > 0.5f) {   // effect everywhere: all the minute dots, in the effect's own colour for them
+            dots = n - cells;
+            dotLevel = 1;
+            int c = cells * 3;
+            if (n > cells) dotRgb = ((out[c] & 255) << 16) | ((out[c + 1] & 255) << 8) | (out[c + 2] & 255);
+        }
         if (showAge >= 0) {
             boolean step = bpmSure ? bpmTick : beat;
             dots = dropShow(clockPx, w, h, step, bpmSure ? bpmIndex : beatCount, dots);
         }
         for (int i = 0; i < cells * 3; i++) out[i] = toByte(clockPx[i]);
+        flashOnlyTime = open == 0 && showAge < 0;
         for (int i = cells; i < n; i++) {
             float v = i - cells < dots ? (float) (255 * dotLevel) : 0;
             out[i * 3] = toByte(v * ((dotRgb >> 16) & 255) / 255f);
@@ -721,7 +747,7 @@ public final class DirectEffects {
             }
             if (italianFace && idx % 8 == 0) timeFlash = 1;
         }
-        if (liftNow && Tuning.dropEffects) {   // a drop or comeback: the whole clock lights up, not only some words
+        if (liftNow && Tuning.clockDrop != Tuning.CLOCK_DROP_OFF) {   // a drop or comeback: the whole clock lights up, not only some words
             showAge = 0;
             showBeatFrame = frame;
         }

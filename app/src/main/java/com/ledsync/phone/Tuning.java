@@ -53,6 +53,9 @@ public final class Tuning {
     public static volatile boolean dropEffects = true;
     /** Italian 11x10 word clock: effects only on the letters of the time, the whole clock on drops. */
     public static volatile boolean clockTimeOnly = false;
+    /** Word clock on a drop or a comeback of the bass: nothing, the whole clock lit up, or the effect on the whole clock for 5 s. */
+    public static final int CLOCK_DROP_OFF = 0, CLOCK_DROP_SHOW = 1, CLOCK_DROP_EFFECT = 2;
+    public static volatile int clockDrop = CLOCK_DROP_SHOW;
     /** Stop by itself after this many minutes of silence; 0 = never. */
     public static volatile int autoOffMin = 0;
 
