@@ -541,10 +541,10 @@ public final class DirectEffects {
         }
         if (dots >= 0) {   // word clock: the minute dots belong to the time, dark otherwise
             for (int i = w * h; i < n; i++) {
-                float v = i - w * h < dots ? (float) (255 * timeFlash) : 0;
-                out[i * 3] = toByte(v);
-                out[i * 3 + 1] = toByte(v * 0.9f);
-                out[i * 3 + 2] = toByte(v * 0.78f);
+                float v = i - w * h < dots ? (float) (255 * dotLevel) : 0;
+                out[i * 3] = toByte(v * ((dotRgb >> 16) & 255) / 255f);
+                out[i * 3 + 1] = toByte(v * ((dotRgb >> 8) & 255) / 255f);
+                out[i * 3 + 2] = toByte(v * (dotRgb & 255) / 255f);
             }
         }
         return true;
@@ -575,8 +575,13 @@ public final class DirectEffects {
     private int[][] wordCells = new int[0][];
     private float[] wordLevel = new float[0], wordHue = new float[0], letterSpark = new float[0];
     private boolean italianFace;
-    private double timeFlash;
+    private double timeFlash, dotLevel;
+    private int dotRgb = 0xFFE6C8;
     private int wordsW = -1, wordsLen = -1;
+    /** The drop on a word clock: frames since it started (-1 = none), last drop seen, frame of the last beat. */
+    private int showAge = -1, showSeen;
+    private long showBeatFrame;
+    private static final int SHOW_FULL = 110, SHOW_FADE = 90;   // ~2.2 s fully lit, then ~1.8 s fading back
 
     /** Words of the current time as the Italian clock shows it, and how many minute dots (0..4). */
     static int[] italianTimeWords(int hour, int minute, int[] dots) {
@@ -648,6 +653,10 @@ public final class DirectEffects {
             }
             if (italianFace && idx % 8 == 0) timeFlash = 1;
         }
+        if (dropSeen != showSeen) {   // the drop: the whole clock lights up, not only some words
+            showSeen = dropSeen;
+            if (Tuning.dropEffects && !silent) { showAge = 0; showBeatFrame = frame; }
+        }
         if (onset && !beat && !silent && high > 0.4) letterSpark[rnd.nextInt(cells)] = (float) (0.4 + 0.4 * high);
         float fade = (float) Math.pow(0.2, 1.0 / Math.max(10, beatInterval));   // a word is mostly faded by the next beat
         double ghost = 0.05 * presence();   // all letters faintly visible while music plays
@@ -672,6 +681,48 @@ public final class DirectEffects {
             if (letterSpark[i] < 0.02f) continue;
             addPx(px, i, 0xFFFFFF, letterSpark[i]);
             letterSpark[i] *= 0.8f;
+        }
+        dotLevel = timeFlash;
+        dotRgb = 0xFFE6C8;
+        if (showAge >= 0) dots = dropShow(px, w, len / Math.max(1, w), step, idx, dots);
+        return dots;
+    }
+
+    /**
+     * The drop on "Words on the beat": every letter lights up in a rainbow wave that flows diagonally across
+     * the clock, the whole face pumps on every beat with a white ring spreading from the centre, the minute
+     * dots join in; after about four seconds it fades back into the words and the real time flashes.
+     */
+    private int dropShow(float[] px, int w, int h, boolean step, long idx, int dots) {
+        if (silent) { showAge = -1; return dots; }
+        if (step) showBeatFrame = frame;
+        double level = showAge < SHOW_FULL ? 1 : 1 - (showAge - SHOW_FULL) / (double) SHOW_FADE;
+        level = level * level * (3 - 2 * level);   // smooth fade
+        double ph = Math.min(1, (frame - showBeatFrame) / Math.max(10, beatInterval));
+        double pump = 0.55 + 0.45 * Math.pow(1 - ph, 1.5);   // the whole face hits on each beat
+        double ring = ph * 1.4;                               // white ring radius, centre to corners per beat
+        double cx = (w - 1) / 2.0, cy = (h - 1) / 2.0, maxR = Math.hypot(cx, cy) + 1e-6;
+        double shift = showAge * 0.012 + (idx % 8) / 8.0;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int i = y * w + x;
+                int[] c = gradient(frac((x + y) / (double) (w + h) * 0.9 + shift));
+                double r = Math.hypot(x - cx, y - cy) / maxR;
+                double white = showAge < 6 ? 1 - showAge / 6.0 : Math.max(0, 1 - Math.abs(r - ring) * 4) * 0.7 * (1 - ph);
+                for (int ch = 0; ch < 3; ch++) {
+                    double show = (c[ch] + (255 - c[ch]) * white) * pump;
+                    px[i * 3 + ch] = (float) Math.min(255, px[i * 3 + ch] * (1 - level) + show * level);
+                }
+            }
+        }
+        if (italianFace) {   // the minute dots join in, in the colour of their corner
+            dots = 4;
+            dotLevel = Math.max(dotLevel, level * pump);
+            dotRgb = pack(gradient(frac(shift + 0.45)));
+        }
+        if (++showAge >= SHOW_FULL + SHOW_FADE) {
+            showAge = -1;
+            if (italianFace) timeFlash = 1;   // back to the words, starting with the real time
         }
         return dots;
     }
