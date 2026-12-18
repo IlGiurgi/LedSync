@@ -297,6 +297,8 @@ public class MainActivity extends Activity {
                 on -> { Tuning.beatColors = on; saveBool("beat_colors", on); });
         toggleRow(colCard, L.t("Drop: luci calme nella salita, lampo bianco sul drop", "Drop: calm lights in the build-up, white flash on the drop"), Tuning.dropEffects,
                 on -> { Tuning.dropEffects = on; saveBool("drop_fx", on); });
+        toggleRow(colCard, L.t("Orologio a parole: solo l'ora, tutto acceso sul drop", "Word clock: only the time, all lit on the drop"), Tuning.clockTimeOnly,
+                on -> { Tuning.clockTimeOnly = on; saveBool("clock_time", on); });
         root.addView(colCard, cardParams());
         updateHueVisibility();
 
@@ -448,6 +450,7 @@ public class MainActivity extends Activity {
         Tuning.autoCycleSec = prefs.getInt("auto_cycle", 0);
         Tuning.beatColors = prefs.getBoolean("beat_colors", false);
         Tuning.dropEffects = prefs.getBoolean("drop_fx", true);
+        Tuning.clockTimeOnly = prefs.getBoolean("clock_time", false);
         Tuning.autoOffMin = prefs.getInt("auto_off", 0);
         Tuning.disabled.clear();
         Tuning.disabled.addAll(prefs.getStringSet("dev_disabled", new java.util.HashSet<>()));

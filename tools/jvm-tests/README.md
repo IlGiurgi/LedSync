@@ -7,6 +7,7 @@ Compile against an android.jar for the few framework types, e.g.:
 `Matrix2DTest` renders every native 2D matrix effect on an 11x10 word clock into a PNG (argument: output file).
 
 `WordsTest` checks the time words of "Words on the beat" against the Italian word clock.
+`ClockTimeOnlyTest` checks the word clock "only the time" switch: only time letters and minute dots light, everything on a drop (argument: PNG).
 `WordsDropTest` fakes a drop on the word clock and checks the whole face lights up, then goes back to the words (argument: PNG timeline).
 
 `YeelightModesTest` runs a fake Yeelight on 127.0.0.1:55443 (compile it with `YeelightLink.java`).

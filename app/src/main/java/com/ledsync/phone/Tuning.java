@@ -51,6 +51,8 @@ public final class Tuning {
     public static volatile boolean beatColors = false;
     /** Build-ups make the lights calmer and darker, drops flash white (see DropDetector). */
     public static volatile boolean dropEffects = true;
+    /** Italian 11x10 word clock: effects only on the letters of the time, the whole clock on drops. */
+    public static volatile boolean clockTimeOnly = false;
     /** Stop by itself after this many minutes of silence; 0 = never. */
     public static volatile int autoOffMin = 0;
 

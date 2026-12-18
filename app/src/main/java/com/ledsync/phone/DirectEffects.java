@@ -394,6 +394,12 @@ public final class DirectEffects {
      * LEDs after the last full row (e.g. the 4 minute dots of a word clock) get the centre colour.
      */
     public void renderMatrix(int effect, int n, int w, double hue, byte[] out) {
+        renderGrid(effect, n, w, hue, out);
+        int h = Math.max(1, n / w);
+        if (Tuning.clockTimeOnly && w == 11 && h == 10 && effect != WORDS) timeOnly(out, n, w, h);
+    }
+
+    private void renderGrid(int effect, int n, int w, double hue, byte[] out) {
         int h = Math.max(1, n / w);
         java.util.Arrays.fill(out, 0, n * 3, (byte) 0);
         if (renderNative2D(effect, n, w, h, out)) return;
@@ -553,6 +559,63 @@ public final class DirectEffects {
             }
         }
         return true;
+    }
+
+    // ---------------------------------------------------------------- word clock: only the time, everything on the drop
+
+    private final boolean[] timeMask = new boolean[110];
+    private int timeMaskMinute = -1, timeMaskDots;
+    private float[] clockPx = new float[0];
+
+    /**
+     * "Only the time" on the Italian 11x10 word clock, like the clock's own "color only time" setting: the
+     * effect shows only on the letters of the current time (always faintly lit while music plays, so the time
+     * stays readable) and on its minute dots. On a drop or a comeback of the bass the whole clock lights up
+     * for a few seconds (same show as "Words on the beat"), then it goes back to the time.
+     */
+    private void timeOnly(byte[] out, int n, int w, int h) {
+        setupWords(w, w * h);
+        java.time.LocalTime now = java.time.LocalTime.now();
+        int minuteOfDay = now.getHour() * 60 + now.getMinute();
+        if (minuteOfDay != timeMaskMinute) {
+            timeMaskMinute = minuteOfDay;
+            java.util.Arrays.fill(timeMask, false);
+            int[] d = new int[1];
+            for (int wd : italianTimeWords(now.getHour(), now.getMinute(), d))
+                for (int cell : wordCells[wd]) timeMask[cell] = true;
+            timeMaskDots = d[0];
+        }
+        int cells = w * h;
+        if (clockPx.length != cells * 3) clockPx = new float[cells * 3];
+        double glow = 0.12 * Math.min(1, presence() * 3);
+        int[] base = gradient(0.3);
+        long r = 0, g = 0, b = 0;
+        int lit = 0;
+        for (int i = 0; i < cells; i++) {
+            for (int ch = 0; ch < 3; ch++)
+                clockPx[i * 3 + ch] = timeMask[i] ? Math.max(out[i * 3 + ch] & 255, (float) (base[ch] * glow)) : 0;
+            if (timeMask[i]) {
+                r += (long) clockPx[i * 3]; g += (long) clockPx[i * 3 + 1]; b += (long) clockPx[i * 3 + 2];
+                lit++;
+            }
+        }
+        // the minute dots of the time, in the average colour of the time letters
+        double k = 1.4 / Math.max(1, lit);
+        dotLevel = 1;
+        dotRgb = (Math.min(255, (int) (r * k)) << 16) | (Math.min(255, (int) (g * k)) << 8) | Math.min(255, (int) (b * k));
+        int dots = timeMaskDots;
+        if (liftNow && Tuning.dropEffects) { showAge = 0; showBeatFrame = frame; }
+        if (showAge >= 0) {
+            boolean step = bpmSure ? bpmTick : beat;
+            dots = dropShow(clockPx, w, h, step, bpmSure ? bpmIndex : beatCount, dots);
+        }
+        for (int i = 0; i < cells * 3; i++) out[i] = toByte(clockPx[i]);
+        for (int i = cells; i < n; i++) {
+            float v = i - cells < dots ? (float) (255 * dotLevel) : 0;
+            out[i * 3] = toByte(v * ((dotRgb >> 16) & 255) / 255f);
+            out[i * 3 + 1] = toByte(v * ((dotRgb >> 8) & 255) / 255f);
+            out[i * 3 + 2] = toByte(v * (dotRgb & 255) / 255f);
+        }
     }
 
     // ---------------------------------------------------------------- Words on the beat (made for word clocks)
