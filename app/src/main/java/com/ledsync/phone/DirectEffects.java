@@ -287,7 +287,9 @@ public final class DirectEffects {
     private float[] dropHold = new float[0];
     private boolean dropHoldValid;
     private double dropDim, dropFollow = 1, dropFlash;
-    private int dropSeen, dropBeats;
+    private int dropSeen, dropBeats, liftSeen = -1;
+    /** True on the frame the analyser found a drop or a comeback (see DropDetector.lifts). */
+    private boolean liftNow;
 
     /** Follows the analyser's DropDetector: how calm the lights are during a build-up, and the flashes on the drop. */
     private void updateDrop(DropDetector d) {
@@ -306,6 +308,9 @@ public final class DirectEffects {
             if (hit) dropFlash = Math.max(dropFlash, 0.85 - 0.1 * dropBeats++);
         }
         if (silent) dropFlash = 0;
+        int lifts = d.lifts;
+        liftNow = liftSeen >= 0 && lifts != liftSeen && !silent;   // not for one found before this light started
+        liftSeen = lifts;
     }
 
     /**
@@ -579,7 +584,7 @@ public final class DirectEffects {
     private int dotRgb = 0xFFE6C8;
     private int wordsW = -1, wordsLen = -1;
     /** The drop on a word clock: frames since it started (-1 = none), last drop seen, frame of the last beat. */
-    private int showAge = -1, showSeen;
+    private int showAge = -1;
     private long showBeatFrame;
     private static final int SHOW_FULL = 110, SHOW_FADE = 90;   // ~2.2 s fully lit, then ~1.8 s fading back
 
@@ -653,9 +658,9 @@ public final class DirectEffects {
             }
             if (italianFace && idx % 8 == 0) timeFlash = 1;
         }
-        if (dropSeen != showSeen) {   // the drop: the whole clock lights up, not only some words
-            showSeen = dropSeen;
-            if (Tuning.dropEffects && !silent) { showAge = 0; showBeatFrame = frame; }
+        if (liftNow && Tuning.dropEffects) {   // a drop or comeback: the whole clock lights up, not only some words
+            showAge = 0;
+            showBeatFrame = frame;
         }
         if (onset && !beat && !silent && high > 0.4) letterSpark[rnd.nextInt(cells)] = (float) (0.4 + 0.4 * high);
         float fade = (float) Math.pow(0.2, 1.0 / Math.max(10, beatInterval));   // a word is mostly faded by the next beat

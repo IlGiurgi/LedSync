@@ -395,7 +395,7 @@ public class CaptureService extends Service {
                         + (active == 1 ? L.t(" dispositivo", " device") : L.t(" dispositivi", " devices"));
                 if (an.beats.confident()) info += String.format(java.util.Locale.ROOT, " · %.0f BPM", an.beats.bpm);
                 if (Tuning.directMode && Tuning.dropEffects) {
-                    if (an.drops.state == DropDetector.DROP) info += " · DROP!";
+                    if (an.drops.state == DropDetector.DROP || an.drops.liftRecent()) info += " · DROP!";
                     else if (an.drops.state == DropDetector.BUILD) info += L.t(" · salita…", " · build-up…");
                 }
                 if (yeeNote != null) info += "\n" + yeeNote;

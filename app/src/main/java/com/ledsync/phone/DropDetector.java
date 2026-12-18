@@ -34,6 +34,17 @@ final class DropDetector {
     volatile int sinceDrop = 100000;
     /** Number of drops found since the start, for tests and the status line. */
     volatile int count;
+    /**
+     * Number of "comebacks": every drop, plus the smaller ones that real songs have far more often, the bass
+     * back with a punch after a short break (a bar or two without bass, at least 1 s). Used by effects that
+     * want a big moment more often than a full build-up and drop (the word clock lights up entirely).
+     */
+    volatile int lifts;
+
+    private static final double LIFT_GAP_DB = 8, LIFT_JUMP_DB = 8, FLOOR_DB = 25;
+    private static final int LIFT_MIN_GAP = 50, LIFT_WARMUP = 200, LIFT_COOLDOWN = 400, BACK_FRAMES = 15;
+    private double bassMid;
+    private int liftGap, backFrames, sinceLift = 100000;
 
     private double bassFast, bassShort, bassRef, highShort, volShort;
     private double gapBassSum, gapHighStart, gapVolStart;
@@ -46,26 +57,43 @@ final class DropDetector {
      */
     void process(double[] bandDb, double volDb, boolean silent) {
         sinceDrop++;
+        sinceLift++;
         if (state == DROP && sinceDrop >= DROP_FRAMES) state = NORMAL;
         if (silent) {
             // a pause (end of a song): start over, the next song's bass is not a drop
-            if (++silentFrames > 50) { primed = false; musicFrames = 0; endGap(); }
+            if (++silentFrames > 50) { primed = false; musicFrames = 0; endGap(); liftGap = 0; backFrames = 0; }
             progress *= 0.95;
             return;
         }
         silentFrames = 0;
         double bass = sumDb(bandDb, 0, 2), high = sumDb(bandDb, 11, 15);
         if (!primed) {
-            bassFast = bassShort = bassRef = bass;
+            bassFast = bassShort = bassMid = bassRef = bass;
             highShort = high;
             volShort = volDb;
             primed = true;
         }
+        // a bar without bass reads -90 dB: the averages would need seconds to climb back from there, which
+        // made the end of a short break look like a long gap (and a late, false drop). Floor it under the usual level.
+        bass = Math.max(bass, bassRef - FLOOR_DB);
         bassFast += (bass - bassFast) * 0.4;       // ~50 ms
         bassShort += (bass - bassShort) * 0.02;    // ~1 s
+        bassMid += (bass - bassMid) * 0.08;        // ~250 ms: rides over the gaps between kicks
         highShort += (high - highShort) * 0.02;
         volShort += (volDb - volShort) * 0.02;
         musicFrames++;
+
+        backFrames = bassFast > bassRef - RETURN_DB ? backFrames + 1 : 0;
+        // comeback: the bass gone for at least 1 s, then suddenly back near its usual level. bassMid lags
+        // ~250 ms, so it is still low on a sudden return but follows a slow swell of the song.
+        if (liftGap > 0 && backFrames > 0) {
+            if (liftGap >= LIFT_MIN_GAP && sinceLift > LIFT_COOLDOWN && bassFast - bassMid > LIFT_JUMP_DB) {
+                lifts++;
+                sinceLift = 0;
+            }
+            liftGap = 0;
+        } else if (musicFrames > LIFT_WARMUP && bassMid < bassRef - LIFT_GAP_DB) liftGap++;
+        else if (bassMid > bassRef - LIFT_GAP_DB + 2) liftGap = 0;
 
         boolean missing = musicFrames > WARMUP && bassShort < bassRef - GAP_DB;
         if (gapFrames > 0 || missing) {
@@ -78,11 +106,12 @@ final class DropDetector {
                 state = DROP;
                 sinceDrop = 0;
                 count++;
+                if (sinceLift > 25) { lifts++; sinceLift = 0; }   // a drop is always a comeback too
                 endGap();
                 bassShort = bassFast;
                 return;
             }
-            if (bassShort > bassRef - RETURN_DB) {   // the bass came back slowly: no drop
+            if (bassShort > bassRef - RETURN_DB || backFrames >= BACK_FRAMES) {   // the bass is back without a drop
                 endGap();
             } else {
                 gapFrames++;
@@ -101,6 +130,11 @@ final class DropDetector {
             if (bassShort > bassRef) bassRef += (bassShort - bassRef) * 0.01; // rises faster than it falls
         }
         if (state != BUILD) progress *= 0.9;
+    }
+
+    /** True for 3 s after a drop or a comeback, for the status line. */
+    boolean liftRecent() {
+        return sinceLift < DROP_FRAMES;
     }
 
     private void endGap() {

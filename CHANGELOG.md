@@ -2,7 +2,8 @@
 
 ## Unreleased
 - New effect "Words on the beat": on every beat two to four words of the word clock light up in the gradient and fade over the beat, hi-hats make single letters sparkle, and every two bars the real time flashes in warm white (Italian 11x10 word clock layout; on other grids and strips it lights short runs of LEDs instead).
-- "Words on the beat" on a drop: the whole clock lights up, every letter in a rainbow wave flowing across the face that pumps on each beat with a white ring from the centre, minute dots included; after about four seconds it fades back to the words and the real time flashes (needs the Drop switch on).
+- "Words on the beat" on a drop: the whole clock lights up, every letter in a rainbow wave flowing across the face that pumps on each beat with a white ring from the centre, minute dots included; after about four seconds it fades back to the words and the real time flashes (needs the Drop switch on). It also fires on the smaller "comebacks" real songs have far more often: the bass back with a punch after a break of at least a second.
+- Drop detection: a short break without bass no longer counts as a long one (the bass level is floored, so it does not take seconds to climb back from silence), which gave late, false drops.
 
 ## 1.30 (31)
 - Matrices and word clocks: 13 effects now have real 2D versions instead of rings from the centre: comets flying diagonally, fireworks rising and bursting, rain falling down the grid, rising flames, stars all over the grid, ripples from anywhere, water waves, lava lamp blobs, an 8-way kaleidoscope, a beating heart, a sweep that switches direction every bar, a VU meter that fills from the bottom and a scrolling spectrogram (Scroll). Spectrum (16 bands) becomes columns too.

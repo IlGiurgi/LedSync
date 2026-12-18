@@ -6,7 +6,7 @@ public class WordsDropTest {
   public static void main(String[] x) throws Exception {
     int SR=48000,HOP=960,W=11,H=10,N=114,S=12,DROP=250,F=520;
     java.lang.reflect.Field fd=AudioAnalyzer.class.getDeclaredField("drops"); fd.setAccessible(true);
-    java.lang.reflect.Field fc=Class.forName("com.ledsync.phone.DropDetector").getDeclaredField("count"); fc.setAccessible(true);
+    java.lang.reflect.Field fc=Class.forName("com.ledsync.phone.DropDetector").getDeclaredField("lifts"); fc.setAccessible(true);
     AudioAnalyzer a=new AudioAnalyzer(SR); DirectEffects fx=new DirectEffects(); java.util.Random r=new java.util.Random(3);
     short[] b=new short[HOP]; byte[] pk=new byte[44]; byte[] px=new byte[N*3]; long t=0;
     int[] snaps={240,DROP,DROP+3,DROP+12,DROP+40,DROP+70,DROP+100,DROP+140,DROP+170,DROP+200,DROP+215,DROP+240};
