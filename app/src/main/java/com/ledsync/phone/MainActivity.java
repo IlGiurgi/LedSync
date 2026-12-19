@@ -264,12 +264,10 @@ public class MainActivity extends Activity {
         bar.addView(ic, new LinearLayout.LayoutParams(dp(44), dp(44)));
         View t;
         if (home) {
-            LiveViews.GlowTitle g = new LiveViews.GlowTitle(this);
-            g.setText(title);
-            g.setTextSize(24);
-            g.setTextColor(TEXT);
-            g.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
-            t = g;
+            // just the name, quiet: the lights and the stage are what should catch the eye
+            t = text(title, 19, TEXT, false);
+            ((TextView) t).setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            ((TextView) t).setLetterSpacing(0.02f);
         } else {
             t = text(title, 22, TEXT, true);
             ((TextView) t).setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
@@ -339,11 +337,17 @@ public class MainActivity extends Activity {
         dd.setShape(GradientDrawable.OVAL);
         dd.setColor(0xFF34D399);
         stageDot.setBackground(dd);
-        cc.addView(stageDot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+        // room around the dot: it grows by half while it breathes and must not be cut
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(8), dp(8));
+        dlp.setMargins(dp(4), dp(4), dp(2), dp(4));
+        cc.addView(stageDot, dlp);
+        cc.setClipChildren(false);
+        cc.setClipToPadding(false);
         cc.addView(countChip);
         LinearLayout ccWrap = row();
         ccWrap.setGravity(Gravity.CENTER_VERTICAL);
-        ccWrap.setPadding(dp(12), 0, 0, 0);
+        ccWrap.setPadding(dp(8), 0, 0, 0);
+        ccWrap.setClipChildren(false);
         GradientDrawable ccb = new GradientDrawable();
         ccb.setColor(0xCC13151E);
         ccb.setCornerRadius(dp(20));
@@ -407,7 +411,9 @@ public class MainActivity extends Activity {
         briVal.setGravity(Gravity.END);
         bri.listener = (v, user) -> {
             briVal.setText(v + "%");
+            if (!user) return;
             Tuning.brightness = v / 100.0;
+            syncControls();
             save("app_bri", v);
             if (!Tuning.directMode) sendWledDebounced("{\"on\":true,\"bri\":" + Math.round(v * 2.55) + "}");
         };
@@ -432,6 +438,8 @@ public class MainActivity extends Activity {
             Tuning.beatColors = !Tuning.beatColors;
             saveBool("beat_colors", Tuning.beatColors);
             updateHomeChips();
+            if (Tuning.beatColors && !DirectEffects.followsBeatColors(Tuning.directEffect))
+                toast(DirectEffects.NAMES[Tuning.directEffect] + L.t(" ha colori suoi: prova un altro effetto", " has its own colours: try another effect"));
         });
         autoChip = chip("", v -> {
             int[] opts = {0, 15, 30, 60};
@@ -527,7 +535,35 @@ public class MainActivity extends Activity {
         c.setTextColor(on ? 0xFFFFFFFF : TEXT);
     }
 
+    private Ui.Toggle beatToggle, dropToggle;
+    private Ui.Segmented srcSeg, cycleSeg;
+
+    /** The same setting can be on the home page and on another page: keep them all showing the same thing. */
+    private void syncControls() {
+        int b = (int) Math.round(Tuning.brightness * 100);
+        for (Ui.Slider s : brightnessSliders) if (s.getValue() != b) s.setValue(b);
+        if (beatToggle != null) beatToggle.setChecked(Tuning.beatColors);
+        if (dropToggle != null) dropToggle.setChecked(Tuning.dropEffects);
+        if (srcSeg != null) srcSeg.select(Tuning.micMode ? 1 : 0, false);
+        if (cycleSeg != null) {
+            int[] cyc = {0, 15, 30, 60};
+            for (int i = 0; i < cyc.length; i++) if (cyc[i] == Tuning.autoCycleSec) cycleSeg.select(i, false);
+        }
+        updateBeatHint();
+    }
+
+    /** Some effects have fixed colours (fire, lava…): say so under "Colours on the beat". */
+    private void updateBeatHint() {
+        if (beatToggle == null) return;
+        TextView sub = (TextView) ((LinearLayout) ((LinearLayout) beatToggle.getParent()).getChildAt(0)).getChildAt(1);
+        boolean works = DirectEffects.followsBeatColors(Tuning.directEffect);
+        sub.setText(works ? L.t("I colori avanzano a ogni battito", "Colours step forward on every beat")
+                : L.t("Non vale per ", "Does not apply to ") + DirectEffects.NAMES[Tuning.directEffect] + L.t(", che ha colori suoi", ", which has its own colours"));
+        sub.setTextColor(works ? TEXT_2 : 0xFFFBBF24);
+    }
+
     private void updateHomeChips() {
+        syncControls();
         if (sourceChip == null) return;
         sourceChip.setText(Tuning.micMode ? L.t("Microfono", "Microphone") : L.t("Audio del telefono", "Phone audio"));
         styleChip(sourceChip, true);
@@ -875,11 +911,12 @@ public class MainActivity extends Activity {
         g.addView(hueBox, matchWrap());
         Ui.Slider bri = slider(g, L.t("Luminosità", "Brightness"), 1, 100, (int) Math.round(Tuning.brightness * 100), v -> v + "%", v -> {
             Tuning.brightness = v / 100.0;
+            syncControls();
             save("app_bri", v);
             if (!Tuning.directMode) sendWledDebounced("{\"on\":true,\"bri\":" + Math.round(v * 2.55) + "}");
         });
         brightnessSliders.add(bri);
-        toggleRow(g, L.t("Colori a tempo", "Colours on the beat"), L.t("Cambiano a ogni battito", "They change on every beat"), Tuning.beatColors,
+        beatToggle = toggleRow(g, L.t("Colori a tempo", "Colours on the beat"), L.t("I colori avanzano a ogni battito", "Colours step forward on every beat"), Tuning.beatColors,
                 on -> { Tuning.beatColors = on; saveBool("beat_colors", on); updateHomeChips(); });
         col.addView(g, groupParams());
         updateHueVisibility();
@@ -958,7 +995,7 @@ public class MainActivity extends Activity {
 
     private void buildAudioPage(LinearLayout col) {
         col.addView(cap(L.t("Cosa ascolta", "What it listens to")));
-        Ui.Segmented src = new Ui.Segmented(this, new String[]{L.t("Musica del telefono", "Phone audio"), L.t("Microfono", "Microphone")}, Tuning.micMode ? 1 : 0);
+        Ui.Segmented src = srcSeg = new Ui.Segmented(this, new String[]{L.t("Musica del telefono", "Phone audio"), L.t("Microfono", "Microphone")}, Tuning.micMode ? 1 : 0);
         src.listener = i -> {
             Tuning.micMode = i == 1;
             saveBool("mic_mode", Tuning.micMode);
@@ -1011,14 +1048,14 @@ public class MainActivity extends Activity {
     private void buildAutoPage(LinearLayout col) {
         col.addView(cap("Drop"));
         LinearLayout g = group();
-        toggleRow(g, L.t("Riconosci i drop", "Detect drops"), L.t("Luci calme nella salita, lampo bianco sul drop", "Calm lights in the build-up, white flash on the drop"), Tuning.dropEffects,
+        dropToggle = toggleRow(g, L.t("Riconosci i drop", "Detect drops"), L.t("Luci calme nella salita, lampo bianco sul drop", "Calm lights in the build-up, white flash on the drop"), Tuning.dropEffects,
                 on -> { Tuning.dropEffects = on; saveBool("drop_fx", on); updateHomeChips(); });
         col.addView(g, groupParams());
         col.addView(cap(L.t("Cambio automatico effetto", "Automatic effect change")));
         int[] cyc = {0, 15, 30, 60};
         int ci = 0;
         for (int i = 0; i < cyc.length; i++) if (cyc[i] == Tuning.autoCycleSec) ci = i;
-        Ui.Segmented cycle = new Ui.Segmented(this, new String[]{L.t("Spento", "Off"), "15 s", "30 s", "60 s"}, ci);
+        Ui.Segmented cycle = cycleSeg = new Ui.Segmented(this, new String[]{L.t("Spento", "Off"), "15 s", "30 s", "60 s"}, ci);
         cycle.listener = i -> { Tuning.autoCycleSec = cyc[i]; save("auto_cycle", cyc[i]); updateHomeChips(); };
         col.addView(cycle, groupParams());
         col.addView(hint(L.t("Cambia effetto da solo, sempre sul battito.", "Changes effect by itself, always on the beat.")));
@@ -1311,6 +1348,7 @@ public class MainActivity extends Activity {
         updateEffectTiles();
         updateHueVisibility();
         updateStage(true);
+        updateBeatHint();
     }
 
     private final java.util.Set<View> selectedTiles = new java.util.HashSet<>();
@@ -2128,6 +2166,16 @@ public class MainActivity extends Activity {
             String grad = Tuning.directEffect == DirectEffects.PULSE ? L.t("Colore singolo", "Single colour") : DirectEffects.GRADIENT_NAMES[Tuning.gradient];
             setStatus(on || s.startsWith(L.t("Errore", "Error")) || s.startsWith(L.t("Permesso", "Permission")) || s.startsWith(L.t("Fermato", "Stopped"))
                     ? s : grad + L.t(" · premi play per iniziare", " · tap play to start"));
+            // "colours on the beat" is on: the chip blinks with the beats, so it is clear it is working
+            AudioAnalyzer an = CaptureService.analyzer;
+            boolean peak = on && an != null && an.lastPeak;
+            if (peak && !lastPeakShown && Tuning.beatColors && Ui.animationsOn() && currentPage == PAGE_HOME) {
+                beatChip.animate().cancel();
+                beatChip.setScaleX(1.1f);
+                beatChip.setScaleY(1.1f);
+                beatChip.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(Motion.EASE_OUT).start();
+            }
+            lastPeakShown = peak;
             // the animated views draw themselves frame by frame; make sure they are going after a pause
             homePlay.invalidate();
             miniPlay.invalidate();
@@ -2136,6 +2184,8 @@ public class MainActivity extends Activity {
         }
     };
 
+    private boolean lastPeakShown;
+
     private void selectEffectShown() {
         boolean onRail = false;
         for (int i = 0; i < fxRail.getChildCount(); i++) if ((int) fxRail.getChildAt(i).getTag() == Tuning.directEffect) onRail = true;
@@ -2143,6 +2193,7 @@ public class MainActivity extends Activity {
         updateEffectTiles();
         updateHueVisibility();
         updateStage(true);
+        updateBeatHint();
     }
 
     private String shownStatus = "";

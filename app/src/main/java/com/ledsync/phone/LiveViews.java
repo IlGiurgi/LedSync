@@ -124,40 +124,4 @@ final class LiveViews {
             else postInvalidateDelayed(33); // 30 fps is plenty for a slow glow
         }
     }
-
-    // ------------------------------------------------------------------ title
-
-    /** The app name with a slow colour sweep through the chosen colours. */
-    static final class GlowTitle extends TextView {
-        private final Matrix m = new Matrix();
-        private final long[] last = {0};
-        private float phase;
-        private int shaderFor;
-        private LinearGradient shader;
-
-        GlowTitle(Context c) {
-            super(c);
-        }
-
-        @Override
-        protected void onDraw(Canvas c) {
-            float dt = step(last);
-            phase += dt * (listening() ? 0.55f : 0.18f);
-            float w = Math.max(1, getPaint().measureText(getText().toString()));
-            int key = Tuning.directEffect * 1000 + Tuning.gradient * 7 + Tuning.hue;
-            if (shader == null || key != shaderFor) {
-                shaderFor = key;
-                // softened towards white so the name stays easy to read whatever the colours
-                int a = lerpColor(palette(0), 0xFFFFFFFF, 0.3f), b = lerpColor(palette(0.5), 0xFFFFFFFF, 0.3f), d = lerpColor(palette(1), 0xFFFFFFFF, 0.3f);
-                int white = 0xFFFFFFFF;
-                shader = new LinearGradient(0, 0, w * 2, 0, new int[]{white, a, b, d, white},
-                        new float[]{0f, 0.25f, 0.5f, 0.75f, 1f}, Shader.TileMode.MIRROR);
-            }
-            m.setTranslate(-(phase % 2f) * w * 2, 0);
-            shader.setLocalMatrix(m);
-            getPaint().setShader(shader);
-            super.onDraw(c);
-            nextFrame(this);
-        }
-    }
 }

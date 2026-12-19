@@ -1986,6 +1986,16 @@ public final class DirectEffects {
     }
 
     /** Colour of an effect at position t (0..1) for the on-screen visualiser: the gradient, or the chosen hue for Bass pulse. */
+    /** Effects with their own fixed colours, which "colours on the beat" does not change. */
+    static boolean followsBeatColors(int effect) {
+        switch (effect) {
+            case MELT: case VU: case SPECTRUM: case BLADE: case ENERGY2: case FIRE: case LAVA: case MARCHING: case CRAWLER:
+                return false;
+            default:
+                return true;
+        }
+    }
+
     static int previewColor(int effect, double t) {
         if (effect == PULSE) {
             int[] c = hsv(Tuning.hue, 1, 1);

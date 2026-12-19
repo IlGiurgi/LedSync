@@ -449,10 +449,12 @@ final class Ui {
             return value;
         }
 
+        /** Set from code (another copy of the same setting moved): the listener hears it with fromUser false. */
         void setValue(int v) {
             value = clamp(v);
             shown = value;
             invalidate();
+            if (listener != null) listener.changed(value, false);
         }
 
         private int clamp(int v) {
