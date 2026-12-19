@@ -30,6 +30,7 @@ import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -72,24 +73,17 @@ public class MainActivity extends Activity {
 
     private SharedPreferences prefs;
     private final EffectPreview preview = new EffectPreview();
-    private ScrollView mainScroll;
-    private static int restoreScrollY;
     static final String EXTRA_AUTOSTART = "autostart";
     /** Set by our Quick Settings tile just before it opens the app: other apps cannot fake an autostart. */
     static volatile String autostartToken;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService net = Executors.newSingleThreadExecutor();
 
-    private LiveViews.PowerOrb power;
-    private TextView statusView;
-    private View statusDot;
-    private LiveViews.Bars bars;
     private LiveViews.Aurora aurora;
     private LinearLayout deviceChips;
     private final List<View> effectTiles = new ArrayList<>();
-    private final List<View> gradientChips = new ArrayList<>();
     private View hueRow;
-    private Switch wledSwitch;
+    private Ui.Toggle wledSwitch;
 
     /** ip -> "name|leds" for the devices the user added, in order. */
     private final LinkedHashMap<String, String> devices = new LinkedHashMap<>();
@@ -105,265 +99,942 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(20), dp(16), dp(32));
+        // ---- pages, built once and switched with a slide
+        pageHost = new FrameLayout(this);
+        aurora = new LiveViews.Aurora(this);
+        pageHost.addView(aurora, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        pages.put(PAGE_HOME, buildHome());
+        pageHost.addView(pages.get(PAGE_HOME), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        miniPlayer = buildMiniPlayer();
+        FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(66), Gravity.BOTTOM);
+        mlp.leftMargin = mlp.rightMargin = dp(12);
+        mlp.bottomMargin = dp(14);
+        pageHost.addView(miniPlayer, mlp);
+        miniPlayer.setVisibility(View.GONE);
 
-        // ---- header
-        LinearLayout head = row();
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        // app logo next to the name
-        android.widget.ImageView logo = new android.widget.ImageView(this);
-        logo.setImageResource(R.mipmap.ic_launcher);
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(dp(46), dp(46));
-        llp.rightMargin = dp(12);
-        head.addView(logo, llp);
-        LiveViews.GlowTitle title = new LiveViews.GlowTitle(this);
-        title.setText("LedSync");
-        title.setTextSize(30);
-        title.setTextColor(TEXT);
-        title.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
-        title.setLetterSpacing(-0.01f);
-        head.addView(title, weight());
-        TextView info = Motion.press(text("ⓘ", 26, TEXT_2, false));
-        info.setPadding(dp(12), dp(4), dp(4), dp(4));
-        info.setContentDescription(L.t("Come funziona", "How it works"));
-        info.setOnClickListener(v -> Guide.showGuide(this));
-        TextView lang = text(L.IT ? "IT" : "EN", 15, TEXT_2, true);
-        lang.setPadding(dp(10), dp(6), dp(10), dp(6));
-        GradientDrawable lb = new GradientDrawable();
-        lb.setCornerRadius(dp(12));
-        lb.setStroke(dp(1), 0x33FFFFFF);
-        lang.setBackground(lb);
-        Motion.press(lang);
-        lang.setContentDescription(L.t("Lingua", "Language"));
-        lang.setOnClickListener(v -> chooseLanguage());
-        head.addView(lang);
-        head.addView(info);
-        root.addView(head, matchWrap());
-        TextView sub = text(L.t("Le tue luci a tempo con la musica del telefono", "Your lights in time with your phone's music"), 14, TEXT_2, false);
-        sub.setPadding(0, dp(2), 0, dp(20));
-        root.addView(sub);
+        drawer = new Ui.Drawer(this, pageHost, buildMenu());
+        drawer.onSlide = o -> {
+            if (menuIcon != null) menuIcon.setMorph(o);
+        };
+        setContentView(drawer);
 
-        // ---- power + visualiser
-        LinearLayout hero = card();
-        hero.setGravity(Gravity.CENTER_HORIZONTAL);
-        hero.setClipChildren(false);
-        power = new LiveViews.PowerOrb(this);
-        power.startText = L.t("AVVIA", "START");
-        power.stopText = L.t("FERMA", "STOP");
-        power.setContentDescription(power.startText);
-        power.setOnClickListener(v -> onToggle());
-        Motion.press(power);
-        hero.addView(power, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(230)));
-        // status line with a small light that pulses while the app is listening
-        LinearLayout statusRow = row();
-        statusRow.setGravity(Gravity.CENTER);
-        statusRow.setPadding(dp(14), dp(8), dp(14), dp(8));
-        GradientDrawable sb = new GradientDrawable();
-        sb.setColor(0x14FFFFFF);
-        sb.setCornerRadius(dp(20));
-        statusRow.setBackground(sb);
-        statusDot = new View(this);
-        GradientDrawable dot = new GradientDrawable();
-        dot.setShape(GradientDrawable.OVAL);
-        dot.setColor(TEXT_2);
-        statusDot.setBackground(dot);
-        LinearLayout.LayoutParams dlp0 = new LinearLayout.LayoutParams(dp(8), dp(8));
-        dlp0.rightMargin = dp(8);
-        statusRow.addView(statusDot, dlp0);
-        statusView = text("", 13, TEXT, false);
-        statusView.setGravity(Gravity.CENTER);
-        statusRow.addView(statusView);
-        LinearLayout.LayoutParams srp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        srp.bottomMargin = dp(14);
-        hero.addView(statusRow, srp);
-        bars = new LiveViews.Bars(this);
-        hero.addView(bars, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96)));
-        root.addView(hero, cardParams());
-
-        // ---- devices
-        LinearLayout devCard = card();
-        devCard.addView(sectionTitle(L.t("Dispositivi", "Devices")));
-        TextView devHelp = text(L.t("Tocca un dispositivo per le sue opzioni.", "Tap a device for its options."), 12, TEXT_2, false);
-        devHelp.setPadding(0, 0, 0, dp(10));
-        devCard.addView(devHelp);
-        deviceChips = new LinearLayout(this);
-        deviceChips.setOrientation(LinearLayout.VERTICAL);
-        devCard.addView(deviceChips, matchWrap());
-        LinearLayout devButtons = row();
-        devButtons.setPadding(0, dp(8), 0, 0);
-        devButtons.addView(pill(L.t("Cerca in rete", "Search network"), false, v -> discover()), weight());
-        devButtons.addView(space(dp(8)));
-        devButtons.addView(pill(L.t("Aggiungi IP", "Add IP"), false, v -> askIp()), weight());
-        devCard.addView(devButtons, matchWrap());
-        TextView diag = pill(L.t("Diagnostica connessione e ritardi", "Connection and latency check"), false, v -> showDiagnostics());
-        LinearLayout.LayoutParams dlp = matchWrap();
-        dlp.topMargin = dp(8);
-        devCard.addView(diag, dlp);
-        TextView join = pill(L.t("Unisci le luci in un'unica striscia", "Join lights into one strip"), false, v -> editChain());
-        LinearLayout.LayoutParams jlp = matchWrap();
-        jlp.topMargin = dp(8);
-        devCard.addView(join, jlp);
-        root.addView(devCard, cardParams());
+        int start = restorePage;
+        restorePage = PAGE_HOME;
+        if (start != PAGE_HOME) showPage(start, false);
+        else if (savedInstanceState == null) Motion.enterStaggered((ViewGroup) ((ScrollView) pages.get(PAGE_HOME)).getChildAt(0), dp(30));
         renderDevices();
         refreshDeviceInfo();
-
-        // ---- effects
-        LinearLayout favCard = card();
-        favCard.addView(sectionTitle(L.t("Preferiti", "Favourites")));
-        TextView favHelp = text(L.t("Salva l'effetto e i colori che ti piacciono. Tieni premuto per cancellare.", "Save the effect and colours you like. Long-press to delete."), 12, TEXT_2, false);
-        favHelp.setPadding(0, 0, 0, dp(10));
-        favCard.addView(favHelp);
-        HorizontalScrollView favScroll = new HorizontalScrollView(this);
-        favScroll.setHorizontalScrollBarEnabled(false);
-        favRow = row();
-        favScroll.addView(favRow);
-        favCard.addView(favScroll, matchWrap());
-        root.addView(favCard, cardParams());
-        renderFavourites();
-
-        LinearLayout fxCard = card();
-        fxCard.addView(sectionTitle(L.t("Effetto", "Effect")));
-        int[] main = DirectEffects.MAIN_EFFECTS;
-        for (int k = 0; k < main.length + 1; k += 2) {
-            LinearLayout r = row();
-            r.addView(k < main.length ? effectTile(main[k]) : moreTile(), weight());
-            r.addView(space(dp(10)));
-            if (k + 1 < main.length) r.addView(effectTile(main[k + 1]), weight());
-            else if (k + 1 == main.length) r.addView(moreTile(), weight());
-            else r.addView(new View(this), weight());
-            LinearLayout.LayoutParams lp = matchWrap();
-            lp.bottomMargin = dp(10);
-            fxCard.addView(r, lp);
+        // first launch: a short welcome that explains how the app works
+        if (savedInstanceState == null && !prefs.getBoolean("welcome_seen", false)) {
+            Guide.showWelcome(this, () -> prefs.edit().putBoolean("welcome_seen", true).apply());
         }
-        TextView cycle = pill(cycleLabel(), false, null);
-        cycle.setOnClickListener(v -> {
+    }
+
+    // ================================================================ page structure
+
+    static final int PAGE_HOME = 0, PAGE_EFFECTS = 1, PAGE_COLORS = 2, PAGE_DEVICES = 3, PAGE_AUDIO = 4,
+            PAGE_CLOCK = 5, PAGE_AUTO = 6, PAGE_ADVANCED = 7;
+    private static int restorePage = PAGE_HOME;
+    private final Map<Integer, View> pages = new HashMap<>();
+    private int currentPage = PAGE_HOME;
+    private FrameLayout pageHost;
+    private Ui.Drawer drawer;
+    private Ui.IconView menuIcon;
+    private View miniPlayer;
+    private final List<View> menuRows = new ArrayList<>();
+
+    private String pageTitle(int page) {
+        switch (page) {
+            case PAGE_EFFECTS: return L.t("Effetti", "Effects");
+            case PAGE_COLORS: return L.t("Colori e scene", "Colours and scenes");
+            case PAGE_DEVICES: return L.t("Dispositivi", "Devices");
+            case PAGE_AUDIO: return L.t("Audio e sincronia", "Audio and sync");
+            case PAGE_CLOCK: return L.t("Orologio a parole", "Word clock");
+            case PAGE_AUTO: return L.t("Drop e automatismi", "Drops and automation");
+            case PAGE_ADVANCED: return L.t("Avanzate", "Advanced");
+            default: return "LedSync";
+        }
+    }
+
+    private Ui.Icon pageIcon(int page) {
+        switch (page) {
+            case PAGE_EFFECTS: return Ui.Icon.SPARK;
+            case PAGE_COLORS: return Ui.Icon.PALETTE;
+            case PAGE_DEVICES: return Ui.Icon.BULB;
+            case PAGE_AUDIO: return Ui.Icon.WAVE;
+            case PAGE_CLOCK: return Ui.Icon.CLOCK;
+            case PAGE_AUTO: return Ui.Icon.BOLT;
+            case PAGE_ADVANCED: return Ui.Icon.TUNE;
+            default: return Ui.Icon.HOME;
+        }
+    }
+
+    /** Switches page: the new one slides in from the side, the old one slides out and fades. */
+    private void showPage(int page, boolean animate) {
+        if (drawer != null && drawer.isOpen()) drawer.close();
+        if (page == currentPage) return;
+        View from = pages.get(currentPage);
+        View to = pages.get(page);
+        if (to == null) {
+            to = buildPage(page);
+            pages.put(page, to);
+            pageHost.addView(to, 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        boolean forward = page != PAGE_HOME;
+        currentPage = page;
+        for (int i = 0; i < menuRows.size(); i++) styleMenuRow(menuRows.get(i), (int) menuRows.get(i).getTag() == page);
+        to.setVisibility(View.VISIBLE);
+        to.bringToFront();
+        miniPlayer.bringToFront();
+        if (to instanceof ScrollView) ((ScrollView) to).scrollTo(0, 0);
+        float d = dp(48) * (forward ? 1 : -1);
+        if (animate && Ui.animationsOn()) {
+            to.setAlpha(0f);
+            to.setTranslationX(d);
+            to.animate().alpha(1f).translationX(0).setStartDelay(60).setDuration(380).setInterpolator(Motion.EASE_OUT).start();
+            if (from != null) {
+                View f = from;
+                f.animate().alpha(0f).translationX(-d * 0.5f).setStartDelay(0).setDuration(200).setInterpolator(Motion.EASE_OUT)
+                        .withEndAction(() -> { f.setVisibility(View.GONE); f.setTranslationX(0); f.setAlpha(1f); }).start();
+            }
+        } else {
+            to.setAlpha(1f);
+            to.setTranslationX(0);
+            if (from != null) from.setVisibility(View.GONE);
+        }
+        showMiniPlayer(page != PAGE_HOME, animate);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (drawer != null && drawer.isOpen()) drawer.close();
+        else if (currentPage != PAGE_HOME) showPage(PAGE_HOME, true);
+        else super.onBackPressed();
+    }
+
+    private View buildPage(int page) {
+        LinearLayout col = pageColumn();
+        col.addView(topBar(pageTitle(page), false, null), matchWrap());
+        switch (page) {
+            case PAGE_EFFECTS: buildEffectsPage(col); break;
+            case PAGE_COLORS: buildColorsPage(col); break;
+            case PAGE_DEVICES: buildDevicesPage(col); break;
+            case PAGE_AUDIO: buildAudioPage(col); break;
+            case PAGE_CLOCK: buildClockPage(col); break;
+            case PAGE_AUTO: buildAutoPage(col); break;
+            case PAGE_ADVANCED: buildAdvancedPage(col); break;
+            default: break;
+        }
+        View bottom = new View(this);
+        col.addView(bottom, new LinearLayout.LayoutParams(1, dp(100))); // room for the mini player
+        return wrapScroll(col);
+    }
+
+    private LinearLayout pageColumn() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(0, dp(8), 0, dp(24));
+        return col;
+    }
+
+    private ScrollView wrapScroll(LinearLayout col) {
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        sv.addView(col);
+        sv.setOnScrollChangeListener((v, x, y, ox, oy) -> aurora.setScroll(y));
+        return sv;
+    }
+
+    /** Page header: menu or back button, title, and an optional button on the right. */
+    private LinearLayout topBar(String title, boolean home, View right) {
+        LinearLayout bar = row();
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(14), dp(10), dp(14), dp(10));
+        Ui.IconView ic = new Ui.IconView(this, home ? Ui.Icon.MENU : Ui.Icon.BACK, TEXT);
+        ic.setPadding(dp(10), dp(10), dp(10), dp(10));
+        GradientDrawable b = new GradientDrawable();
+        b.setColor(0xCC13151E);
+        b.setCornerRadius(dp(15));
+        ic.setBackground(Motion.ripple(b));
+        ic.setContentDescription(home ? L.t("Menu", "Menu") : L.t("Indietro", "Back"));
+        ic.setOnClickListener(v -> { if (home) drawer.openMenu(); else showPage(PAGE_HOME, true); });
+        Motion.press(ic);
+        if (home) menuIcon = ic;
+        bar.addView(ic, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        View t;
+        if (home) {
+            LiveViews.GlowTitle g = new LiveViews.GlowTitle(this);
+            g.setText(title);
+            g.setTextSize(24);
+            g.setTextColor(TEXT);
+            g.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+            t = g;
+        } else {
+            t = text(title, 22, TEXT, true);
+            ((TextView) t).setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+        }
+        t.setPadding(dp(14), 0, 0, 0);
+        bar.addView(t, weight());
+        if (right != null) bar.addView(right);
+        return bar;
+    }
+
+    /** Small grey caption above a group of settings. */
+    private TextView cap(String s) {
+        TextView t = text(s.toUpperCase(), 12, 0xFF6B7189, true);
+        t.setLetterSpacing(0.1f);
+        t.setPadding(dp(24), dp(20), dp(24), dp(8));
+        return t;
+    }
+
+    /** A rounded group that holds rows of settings. */
+    private LinearLayout group() {
+        LinearLayout g = new LinearLayout(this);
+        g.setOrientation(LinearLayout.VERTICAL);
+        g.setPadding(dp(16), dp(6), dp(16), dp(10));
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(0xE613151E);
+        d.setCornerRadius(dp(22));
+        d.setStroke(dp(1), 0x0FFFFFFF);
+        g.setBackground(d);
+        Motion.animateLayout(g);
+        return g;
+    }
+
+    private LinearLayout.LayoutParams groupParams() {
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.leftMargin = lp.rightMargin = dp(16);
+        return lp;
+    }
+
+    private TextView hint(String s) {
+        TextView t = text(s, 12.5f, TEXT_2, false);
+        t.setLineSpacing(0, 1.15f);
+        t.setPadding(dp(24), dp(8), dp(24), 0);
+        return t;
+    }
+
+    // ================================================================ home
+
+    private TextView stageName, stageSub, stageLabel, countChip;
+    private View stageDot, dropChip;
+    private EffectPreview.Strip stageStrip;
+    private Ui.PlayButton homePlay, miniPlay;
+    private TextView miniName, miniSub;
+    private LinearLayout fxRail;
+    private final List<Ui.Orb> orbs = new ArrayList<>();
+    private final List<TextView> orbLabels = new ArrayList<>();
+    private TextView sourceChip, beatChip, autoChip;
+
+    private View buildHome() {
+        LinearLayout col = pageColumn();
+        // header: menu, name, lights chip
+        countChip = chip("", null);
+        countChip.setOnClickListener(v -> showPage(PAGE_DEVICES, true));
+        LinearLayout cc = row();
+        cc.setGravity(Gravity.CENTER_VERTICAL);
+        stageDot = new View(this);
+        GradientDrawable dd = new GradientDrawable();
+        dd.setShape(GradientDrawable.OVAL);
+        dd.setColor(0xFF34D399);
+        stageDot.setBackground(dd);
+        cc.addView(stageDot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+        cc.addView(countChip);
+        LinearLayout ccWrap = row();
+        ccWrap.setGravity(Gravity.CENTER_VERTICAL);
+        ccWrap.setPadding(dp(12), 0, 0, 0);
+        GradientDrawable ccb = new GradientDrawable();
+        ccb.setColor(0xCC13151E);
+        ccb.setCornerRadius(dp(20));
+        ccWrap.setBackground(Motion.ripple(ccb));
+        ccWrap.addView(cc);
+        ccWrap.setOnClickListener(v -> showPage(PAGE_DEVICES, true));
+        Motion.press(ccWrap);
+        countChip.setBackground(null);
+        countChip.setClickable(false);
+        col.addView(topBar("LedSync", true, ccWrap), matchWrap());
+
+        // stage: the playing effect, big, with its lights
+        LinearLayout stage = new LinearLayout(this);
+        stage.setOrientation(LinearLayout.VERTICAL);
+        stage.setPadding(dp(24), dp(18), dp(24), 0);
+        LinearLayout lr = row();
+        lr.setGravity(Gravity.CENTER_VERTICAL);
+        stageLabel = text("", 12, 0xB3FFFFFF, true);
+        stageLabel.setLetterSpacing(0.14f);
+        lr.addView(stageLabel, weight());
+        dropChip = chip(L.t("⚡ Drop", "⚡ Drop"), v -> {
+            Tuning.dropEffects = !Tuning.dropEffects;
+            saveBool("drop_fx", Tuning.dropEffects);
+            updateHomeChips();
+        });
+        lr.addView(dropChip);
+        stage.addView(lr, matchWrap());
+        stageName = text("", 36, TEXT, true);
+        stageName.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+        stageName.setLetterSpacing(-0.02f);
+        stageName.setSingleLine(true);
+        stageName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        stage.addView(stageName);
+        stageSub = text("", 14, 0xC0FFFFFF, false);
+        stageSub.setSingleLine(true);
+        stageSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        stage.addView(stageSub);
+        stageStrip = preview.strip(this, Tuning.directEffect, 44, true);
+        stageStrip.setOnClickListener(v -> nextEffect());
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(70));
+        sp.topMargin = dp(18);
+        stage.addView(stageStrip, sp);
+        col.addView(stage, matchWrap());
+
+        // play + brightness
+        LinearLayout ctl = row();
+        ctl.setGravity(Gravity.CENTER_VERTICAL);
+        ctl.setPadding(dp(16), dp(10), dp(20), 0);
+        homePlay = new Ui.PlayButton(this);
+        homePlay.setContentDescription(L.t("Avvia o ferma", "Start or stop"));
+        homePlay.setOnClickListener(v -> { Ui.tap(v); onToggle(); });
+        Motion.press(homePlay);
+        ctl.addView(homePlay, new LinearLayout.LayoutParams(dp(76), dp(76)));
+        Ui.IconView sun = new Ui.IconView(this, Ui.Icon.SUN, TEXT_2);
+        LinearLayout.LayoutParams sunp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        sunp.leftMargin = dp(8);
+        ctl.addView(sun, sunp);
+        Ui.Slider bri = new Ui.Slider(this, 1, 100, (int) Math.round(Tuning.brightness * 100));
+        bri.format = v -> v + "%";
+        TextView briVal = text(bri.getValue() + "%", 13, TEXT_2, true);
+        briVal.setGravity(Gravity.END);
+        bri.listener = (v, user) -> {
+            briVal.setText(v + "%");
+            Tuning.brightness = v / 100.0;
+            save("app_bri", v);
+            if (!Tuning.directMode) sendWledDebounced("{\"on\":true,\"bri\":" + Math.round(v * 2.55) + "}");
+        };
+        brightnessSliders.add(bri);
+        ctl.addView(bri, weight());
+        ctl.addView(briVal, new LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.WRAP_CONTENT));
+        col.addView(ctl, matchWrap());
+
+        // quick switches
+        HorizontalScrollView qs = new HorizontalScrollView(this);
+        qs.setHorizontalScrollBarEnabled(false);
+        qs.setClipToPadding(false);
+        qs.setPadding(dp(20), dp(12), dp(20), 0);
+        LinearLayout q = row();
+        sourceChip = chip("", v -> {
+            Tuning.micMode = !Tuning.micMode;
+            saveBool("mic_mode", Tuning.micMode);
+            if (CaptureService.running) toast(L.t("Ferma e riavvia per cambiare sorgente", "Stop and start again to change the source"));
+            updateHomeChips();
+        });
+        beatChip = chip(L.t("Colori a tempo", "Colours on the beat"), v -> {
+            Tuning.beatColors = !Tuning.beatColors;
+            saveBool("beat_colors", Tuning.beatColors);
+            updateHomeChips();
+        });
+        autoChip = chip("", v -> {
             int[] opts = {0, 15, 30, 60};
             int at = 0;
             for (int i = 0; i < opts.length; i++) if (opts[i] == Tuning.autoCycleSec) at = i;
             Tuning.autoCycleSec = opts[(at + 1) % opts.length];
             save("auto_cycle", Tuning.autoCycleSec);
-            cycle.setText(cycleLabel());
+            updateHomeChips();
         });
-        fxCard.addView(cycle, matchWrap());
-        TextView autoOff = pill(autoOffLabel(), false, null);
-        autoOff.setOnClickListener(v -> {
-            int[] opts = {0, 5, 15, 30};
-            int at = 0;
-            for (int i = 0; i < opts.length; i++) if (opts[i] == Tuning.autoOffMin) at = i;
-            Tuning.autoOffMin = opts[(at + 1) % opts.length];
-            save("auto_off", Tuning.autoOffMin);
-            autoOff.setText(autoOffLabel());
-        });
-        LinearLayout.LayoutParams aop = matchWrap();
-        aop.topMargin = dp(8);
-        fxCard.addView(autoOff, aop);
-        toggleRow(fxCard, L.t("Ascolta col microfono (musica da TV, PC, casse)", "Listen with the microphone (TV, PC, speakers)"), Tuning.micMode, on -> {
-            Tuning.micMode = on;
-            saveBool("mic_mode", on);
-            if (CaptureService.running) toast(L.t("Ferma e riavvia per cambiare sorgente", "Stop and start again to change the source"));
-        });
-        toggleRow(fxCard, L.t("Risparmio batteria (25 aggiornamenti al secondo)", "Battery saver (25 updates per second)"), Tuning.batterySaver, on -> {
-            Tuning.batterySaver = on;
-            saveBool("battery_saver", on);
-        });
-        root.addView(fxCard, cardParams());
-        updateEffectTiles();
+        for (TextView c : new TextView[]{sourceChip, beatChip, autoChip}) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(8);
+            q.addView(c, lp);
+        }
+        qs.addView(q);
+        col.addView(qs, matchWrap());
 
-        // ---- colours
-        LinearLayout colCard = card();
-        colCard.addView(sectionTitle(L.t("Colori", "Colours")));
+        // effects rail
+        col.addView(sectionHead(L.t("Effetti", "Effects"), L.t("Tutti ", "All ") + DirectEffects.NAMES.length + " ›", v -> showPage(PAGE_EFFECTS, true)), matchWrap());
+        HorizontalScrollView fs = new HorizontalScrollView(this);
+        fs.setHorizontalScrollBarEnabled(false);
+        fs.setClipToPadding(false);
+        fs.setPadding(dp(16), 0, dp(16), 0);
+        fxRail = row();
+        fs.addView(fxRail);
+        col.addView(fs, matchWrap());
+        renderFxRail();
+
+        // colours
+        col.addView(sectionHead(L.t("Colori", "Colours"), L.t("Altro ›", "More ›"), v -> showPage(PAGE_COLORS, true)), matchWrap());
+        HorizontalScrollView cs = new HorizontalScrollView(this);
+        cs.setHorizontalScrollBarEnabled(false);
+        cs.setClipToPadding(false);
+        cs.setPadding(dp(14), 0, dp(14), 0);
+        cs.addView(orbRow());
+        col.addView(cs, matchWrap());
+
+        // scenes (favourites)
+        col.addView(sectionHead(L.t("Scene", "Scenes"), null, null), matchWrap());
+        HorizontalScrollView favScroll = new HorizontalScrollView(this);
+        favScroll.setHorizontalScrollBarEnabled(false);
+        favScroll.setClipToPadding(false);
+        favScroll.setPadding(dp(20), 0, dp(20), 0);
+        favRow = row();
+        favScroll.addView(favRow);
+        col.addView(favScroll, matchWrap());
+        renderFavourites();
+
+        updateHomeChips();
+        updateStage(false);
+        return wrapScroll(col);
+    }
+
+    private final List<Ui.Slider> brightnessSliders = new ArrayList<>();
+
+    private LinearLayout sectionHead(String title, String more, View.OnClickListener click) {
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(22), dp(24), dp(22), dp(10));
+        r.addView(text(title, 16, TEXT, true), weight());
+        if (more != null) {
+            TextView m = text(more, 13, TEXT_2, true);
+            m.setPadding(dp(8), dp(4), 0, dp(4));
+            m.setOnClickListener(click);
+            Motion.press(m);
+            r.addView(m);
+        }
+        return r;
+    }
+
+    /** A rounded chip; switch chips light up in violet when on. */
+    private TextView chip(String label, View.OnClickListener click) {
+        TextView c = text(label, 13.5f, TEXT, true);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        c.setPadding(dp(14), dp(9), dp(14), dp(9));
+        c.setSingleLine(true);
+        styleChip(c, false);
+        if (click != null) {
+            c.setOnClickListener(v -> { Ui.tap(v); click.onClick(v); Motion.pop(v); });
+            Motion.press(c);
+        }
+        return c;
+    }
+
+    private void styleChip(TextView c, boolean on) {
+        GradientDrawable d = on
+                ? new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0x668B5CF6, 0x55EC4899})
+                : new GradientDrawable();
+        if (!on) d.setColor(0xCC1B1E2A);
+        d.setCornerRadius(dp(20));
+        if (on) d.setStroke(dp(1), 0x66C4B5FD);
+        c.setBackground(Motion.ripple(d));
+        c.setTextColor(on ? 0xFFFFFFFF : TEXT);
+    }
+
+    private void updateHomeChips() {
+        if (sourceChip == null) return;
+        sourceChip.setText(Tuning.micMode ? L.t("Microfono", "Microphone") : L.t("Audio del telefono", "Phone audio"));
+        styleChip(sourceChip, true);
+        styleChip(beatChip, Tuning.beatColors);
+        autoChip.setText(Tuning.autoCycleSec == 0 ? L.t("↻  Cambio auto", "↻  Auto change") : L.t("↻  Cambio ogni ", "↻  Change every ") + Tuning.autoCycleSec + " s");
+        styleChip(autoChip, Tuning.autoCycleSec != 0);
+        if (dropChip != null) {
+            styleChip((TextView) dropChip, Tuning.dropEffects);
+            ((TextView) dropChip).setText(Tuning.dropEffects ? "⚡ Drop" : L.t("⚡ Drop spento", "⚡ Drop off"));
+        }
+    }
+
+    /** Effect cards on the home page: the main ones, plus the playing one if it is not among them. */
+    private void renderFxRail() {
+        fxRail.removeAllViews();
+        List<Integer> list = new ArrayList<>();
+        boolean in = false;
+        for (int m : DirectEffects.MAIN_EFFECTS) { list.add(m); if (m == Tuning.directEffect) in = true; }
+        if (!in) list.add(0, Tuning.directEffect);
+        List<View> old = new ArrayList<>(effectTiles);
+        for (View t : old) if (t.getParent() == fxRail || t.getParent() == null) effectTiles.remove(t);
+        for (int idx : list) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(14), dp(12), dp(14), dp(14));
+            TextView n = text(DirectEffects.NAMES[idx], 14, TEXT, true);
+            n.setSingleLine(true);
+            n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            card.addView(n);
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(7));
+            plp.topMargin = dp(12);
+            card.addView(preview.strip(this, idx), plp);
+            card.setTag(idx);
+            card.setOnClickListener(v -> { Ui.tap(v); selectEffect(idx); });
+            Motion.press(card);
+            effectTiles.add(card);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(124), ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(10);
+            fxRail.addView(card, lp);
+        }
+        updateEffectTiles();
+    }
+
+    private LinearLayout orbRow() {
+        LinearLayout r = row();
+        for (int g = 0; g < DirectEffects.GRADIENT_NAMES.length; g++) {
+            int idx = g;
+            LinearLayout c = new LinearLayout(this);
+            c.setOrientation(LinearLayout.VERTICAL);
+            c.setGravity(Gravity.CENTER_HORIZONTAL);
+            Ui.Orb orb = new Ui.Orb(this, DirectEffects.GRADIENTS[g], g == Tuning.gradient);
+            orb.setTag(g);
+            orb.setContentDescription(DirectEffects.GRADIENT_NAMES[g]);
+            orb.setOnClickListener(v -> { Ui.tap(v); selectGradient(idx); });
+            Motion.press(orb);
+            orbs.add(orb);
+            c.addView(orb, new LinearLayout.LayoutParams(dp(62), dp(62)));
+            TextView l = text(DirectEffects.GRADIENT_NAMES[g], 11.5f, g == Tuning.gradient ? TEXT : TEXT_2, true);
+            l.setSingleLine(true);
+            orbLabels.add(l);
+            l.setTag(g);
+            c.addView(l);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(72), ViewGroup.LayoutParams.WRAP_CONTENT);
+            r.addView(c, lp);
+        }
+        return r;
+    }
+
+    private void selectGradient(int g) {
+        Tuning.gradient = g;
+        save("d_gradient", g);
+        if (Tuning.directEffect == DirectEffects.PULSE) {
+            // the gradient only shows on gradient effects; on Bass pulse the hue is used
+            toast(L.t("Pulsazione bassi usa il suo colore (Colori e scene)", "Bass pulse uses its own colour (Colours and scenes)"));
+        }
+        updateGradientChips();
+        updateEffectTiles();
+        updateStage(true);
+    }
+
+    /** The big "now playing" block: name slides when the effect changes. */
+    private int stageShownEffect = -1;
+
+    private void updateStage(boolean animate) {
+        if (stageName == null) return;
+        int fx = Tuning.directEffect;
+        String name = Tuning.directMode ? DirectEffects.NAMES[fx] : L.t("Effetti di WLED", "WLED effects");
+        stageStrip.effect = fx;
+        if (miniName != null) miniName.setText(name);
+        if (fx != stageShownEffect && animate && Ui.animationsOn() && stageShownEffect >= 0) {
+            stageName.animate().cancel();
+            stageName.animate().alpha(0f).translationY(-dp(14)).setDuration(140).withEndAction(() -> {
+                stageName.setText(name);
+                stageName.setTranslationY(dp(18));
+                stageName.animate().alpha(1f).translationY(0).setDuration(420).setInterpolator(Ui.SPRING).start();
+            }).start();
+        } else {
+            stageName.setText(name);
+        }
+        stageShownEffect = fx;
+    }
+
+    private void nextEffect() {
+        int[] order = DirectEffects.MAIN_EFFECTS;
+        int at = -1;
+        for (int i = 0; i < order.length; i++) if (order[i] == Tuning.directEffect) at = i;
+        selectEffect(order[(at + 1) % order.length]);
+    }
+
+    // ================================================================ mini player
+
+    private View buildMiniPlayer() {
+        LinearLayout m = row();
+        m.setGravity(Gravity.CENTER_VERTICAL);
+        m.setPadding(dp(6), 0, dp(10), 0);
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(0xF21B1E2A);
+        d.setCornerRadius(dp(24));
+        d.setStroke(dp(1), 0x1AFFFFFF);
+        m.setBackground(d);
+        m.setElevation(dp(12));
+        miniPlay = new Ui.PlayButton(this);
+        miniPlay.setOnClickListener(v -> { Ui.tap(v); onToggle(); });
+        Motion.press(miniPlay);
+        m.addView(miniPlay, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setPadding(dp(8), 0, 0, 0);
+        miniName = text(DirectEffects.NAMES[Tuning.directEffect], 15, TEXT, true);
+        miniName.setSingleLine(true);
+        miniSub = text("", 12, TEXT_2, false);
+        miniSub.setSingleLine(true);
+        miniSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.addView(miniName);
+        t.addView(miniSub);
+        m.addView(t, weight());
+        t.setOnClickListener(v -> showPage(PAGE_HOME, true));
+        Ui.IconView next = new Ui.IconView(this, Ui.Icon.NEXT, TEXT);
+        next.setPadding(dp(12), dp(12), dp(12), dp(12));
+        next.setContentDescription(L.t("Effetto successivo", "Next effect"));
+        next.setOnClickListener(v -> { Ui.tap(v); nextEffect(); Motion.pop(miniName); });
+        Motion.press(next);
+        m.addView(next, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        return m;
+    }
+
+    private void showMiniPlayer(boolean show, boolean animate) {
+        if (show == (miniPlayer.getVisibility() == View.VISIBLE) && miniPlayer.getTranslationY() == 0) {
+            if (show) return;
+        }
+        miniPlayer.animate().cancel();
+        if (!animate || !Ui.animationsOn()) {
+            miniPlayer.setVisibility(show ? View.VISIBLE : View.GONE);
+            miniPlayer.setTranslationY(0);
+            return;
+        }
+        if (show) {
+            miniPlayer.setVisibility(View.VISIBLE);
+            miniPlayer.setTranslationY(dp(110));
+            miniPlayer.animate().translationY(0).setStartDelay(120).setDuration(520).setInterpolator(Ui.SOFT).start();
+        } else {
+            miniPlayer.animate().translationY(dp(110)).setStartDelay(0).setDuration(260).setInterpolator(Motion.EASE_OUT)
+                    .withEndAction(() -> miniPlayer.setVisibility(View.GONE)).start();
+        }
+    }
+
+    // ================================================================ side menu
+
+    private ViewGroup buildMenu() {
+        LinearLayout m = new LinearLayout(this);
+        m.setOrientation(LinearLayout.VERTICAL);
+        m.setPadding(dp(12), dp(28), dp(12), dp(20));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF10121A);
+        bg.setCornerRadii(new float[]{0, 0, dp(30), dp(30), dp(30), dp(30), 0, 0});
+        m.setBackground(bg);
+        m.setElevation(dp(24));
+        m.setClickable(true);
+
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(10), 0, 0, dp(18));
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        logo.setImageResource(R.mipmap.ic_launcher);
+        head.addView(logo, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout ht = new LinearLayout(this);
+        ht.setOrientation(LinearLayout.VERTICAL);
+        ht.setPadding(dp(12), 0, 0, 0);
+        ht.addView(text("LedSync", 19, TEXT, true));
+        ht.addView(text(L.t("Le tue luci a tempo di musica", "Your lights in time with the music"), 12, TEXT_2, false));
+        head.addView(ht, weight());
+        m.addView(head, matchWrap());
+
+        int[][] groups = {{PAGE_HOME, PAGE_EFFECTS, PAGE_COLORS, PAGE_DEVICES}, {PAGE_AUDIO, PAGE_CLOCK, PAGE_AUTO, PAGE_ADVANCED}};
+        for (int[] g : groups) {
+            for (int p : g) m.addView(menuRow(pageIcon(p), p == PAGE_HOME ? "Home" : pageTitle(p), p, v -> showPage(p, true)), matchWrap());
+            View hr = new View(this);
+            hr.setBackgroundColor(0x12FFFFFF);
+            LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+            hp.setMargins(dp(14), dp(8), dp(14), dp(8));
+            m.addView(hr, hp);
+        }
+        m.addView(menuRow(Ui.Icon.HELP, L.t("Guida", "Guide"), -1, v -> { drawer.close(); Guide.showGuide(this); }), matchWrap());
+        m.addView(menuRow(Ui.Icon.GLOBE, L.t("Lingua", "Language") + "  ·  " + (L.IT ? "Italiano" : "English"), -1,
+                v -> { drawer.close(); chooseLanguage(); }), matchWrap());
+        return m;
+    }
+
+    private View menuRow(Ui.Icon icon, String label, int page, View.OnClickListener click) {
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(14), dp(11), dp(14), dp(11));
+        Ui.IconView ic = new Ui.IconView(this, icon, TEXT_2);
+        r.addView(ic, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        TextView t = text(label, 15, TEXT, true);
+        t.setPadding(dp(16), 0, 0, 0);
+        r.addView(t, weight());
+        r.setTag(page);
+        r.setOnClickListener(v -> { Ui.tap(v); click.onClick(v); });
+        Motion.press(r);
+        if (page >= 0) menuRows.add(r);
+        styleMenuRow(r, page == currentPage);
+        return r;
+    }
+
+    private void styleMenuRow(View r, boolean sel) {
+        GradientDrawable d = sel
+                ? new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0x448B5CF6, 0x22EC4899})
+                : new GradientDrawable();
+        if (!sel) d.setColor(0x00000000);
+        d.setCornerRadius(dp(16));
+        r.setBackground(Motion.ripple(d));
+        ((Ui.IconView) ((LinearLayout) r).getChildAt(0)).setColor(sel ? 0xFFD8C8FF : TEXT_2);
+    }
+
+    // ================================================================ other pages
+
+    private void buildEffectsPage(LinearLayout col) {
+        String[] cats = new String[DirectEffects.CATEGORY_NAMES.length + 1];
+        cats[0] = L.t("Tutti", "All");
+        System.arraycopy(DirectEffects.CATEGORY_NAMES, 0, cats, 1, DirectEffects.CATEGORY_NAMES.length);
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
-        LinearLayout gr = row();
-        for (int g = 0; g < DirectEffects.GRADIENT_NAMES.length; g++) gr.addView(gradientChip(g));
-        hs.addView(gr);
-        colCard.addView(hs, matchWrap());
-        updateGradientChips();
+        hs.setClipToPadding(false);
+        hs.setPadding(dp(16), dp(4), dp(16), dp(6));
+        LinearLayout fr = row();
+        hs.addView(fr);
+        col.addView(hs, matchWrap());
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(12), 0, dp(12), 0);
+        col.addView(list, matchWrap());
+        List<TextView> filters = new ArrayList<>();
+        int[] chosen = {0};
+        Runnable[] fill = new Runnable[1];
+        for (int i = 0; i < cats.length; i++) {
+            int k = i;
+            TextView c = chip(cats[i], v -> { chosen[0] = k; fill[0].run(); });
+            filters.add(c);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(8);
+            fr.addView(c, lp);
+        }
+        List<View> rows = new ArrayList<>();
+        fill[0] = () -> {
+            for (int i = 0; i < filters.size(); i++) styleChip(filters.get(i), i == chosen[0]);
+            effectTiles.removeAll(rows);
+            List<View> strips = new ArrayList<>();
+            for (View r : rows) strips.add(((LinearLayout) ((LinearLayout) r).getChildAt(0)).getChildAt(2));
+            preview.remove(strips);
+            rows.clear();
+            list.removeAllViews();
+            for (int c = 0; c < DirectEffects.CATEGORIES.length; c++) {
+                if (chosen[0] != 0 && chosen[0] != c + 1) continue;
+                TextView h = cap(DirectEffects.CATEGORY_NAMES[c]);
+                h.setPadding(dp(12), dp(16), dp(12), dp(4));
+                list.addView(h);
+                for (int idx : DirectEffects.CATEGORIES[c]) {
+                    View r = effectRow(idx);
+                    rows.add(r);
+                    list.addView(r, matchWrap());
+                }
+            }
+            updateEffectTiles();
+            if (Ui.animationsOn()) {
+                for (int i = 0; i < list.getChildCount() && i < 12; i++) {
+                    View v = list.getChildAt(i);
+                    v.setAlpha(0f);
+                    v.setTranslationY(dp(14));
+                    v.animate().alpha(1f).translationY(0).setStartDelay(25L * i).setDuration(320).setInterpolator(Motion.EASE_OUT).start();
+                }
+            }
+        };
+        fill[0].run();
+    }
+
+    private View effectRow(int idx) {
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(14), dp(12), dp(14), dp(14));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.addView(text(DirectEffects.NAMES[idx], 15, TEXT, true));
+        t.addView(text(DirectEffects.DESCRIPTIONS[idx], 12.5f, TEXT_2, false));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6));
+        plp.topMargin = dp(10);
+        t.addView(preview.strip(this, idx), plp);
+        r.addView(t, weight());
+        r.setTag(idx);
+        r.setOnClickListener(v -> { Ui.tap(v); selectEffect(idx); });
+        Motion.press(r);
+        effectTiles.add(r);
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.bottomMargin = dp(4);
+        r.setLayoutParams(lp);
+        return r;
+    }
+
+    private void buildColorsPage(LinearLayout col) {
+        col.addView(cap(L.t("Colori", "Colours")));
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setPadding(dp(10), 0, dp(10), 0);
+        // the same orbs as on the home page, four per row
+        LinearLayout all = orbRow();
+        List<View> cells = new ArrayList<>();
+        while (all.getChildCount() > 0) { View v = all.getChildAt(0); all.removeViewAt(0); cells.add(v); }
+        for (int i = 0; i < cells.size(); i += 4) {
+            LinearLayout r = row();
+            for (int k = i; k < i + 4; k++) {
+                if (k < cells.size()) r.addView(cells.get(k), weight());
+                else r.addView(new View(this), weight());
+            }
+            LinearLayout.LayoutParams lp = matchWrap();
+            lp.bottomMargin = dp(10);
+            grid.addView(r, lp);
+        }
+        col.addView(grid, matchWrap());
+        LinearLayout g = group();
         LinearLayout hueBox = new LinearLayout(this);
         hueBox.setOrientation(LinearLayout.VERTICAL);
         slider(hueBox, L.t("Colore della pulsazione", "Pulse colour"), 0, 359, Tuning.hue, v -> v + "°",
                 v -> { Tuning.hue = v; save("d_hue", v); });
         hueRow = hueBox;
-        colCard.addView(hueBox, matchWrap());
-        slider(colCard, L.t("Luminosità", "Brightness"), 1, 100, (int) Math.round(Tuning.brightness * 100), v -> v + "%", v -> {
+        g.addView(hueBox, matchWrap());
+        Ui.Slider bri = slider(g, L.t("Luminosità", "Brightness"), 1, 100, (int) Math.round(Tuning.brightness * 100), v -> v + "%", v -> {
             Tuning.brightness = v / 100.0;
             save("app_bri", v);
-            // the app scales its own effects; in L.t("Effetti di WLED", "WLED effects") mode WLED's brightness is set too
             if (!Tuning.directMode) sendWledDebounced("{\"on\":true,\"bri\":" + Math.round(v * 2.55) + "}");
         });
-        toggleRow(colCard, L.t("Colori a tempo (cambiano a ogni battito)", "Colours on the beat (change every beat)"), Tuning.beatColors,
-                on -> { Tuning.beatColors = on; saveBool("beat_colors", on); });
-        toggleRow(colCard, L.t("Drop: luci calme nella salita, lampo bianco sul drop", "Drop: calm lights in the build-up, white flash on the drop"), Tuning.dropEffects,
-                on -> { Tuning.dropEffects = on; saveBool("drop_fx", on); });
-        toggleRow(colCard, L.t("Orologio a parole: solo l'ora", "Word clock: only the time"), Tuning.clockTimeOnly,
-                on -> { Tuning.clockTimeOnly = on; saveBool("clock_time", on); });
-        slider(colCard, L.t("Orologio a parole, sul drop", "Word clock, on the drop"), 0, 2, Tuning.clockDrop,
-                v -> v == Tuning.CLOCK_DROP_OFF ? L.t("niente", "nothing")
-                        : v == Tuning.CLOCK_DROP_SHOW ? L.t("tutto acceso", "all lit") : L.t("effetto ovunque 5 s", "effect everywhere 5 s"),
-                v -> { Tuning.clockDrop = v; save("clock_drop", v); });
-        root.addView(colCard, cardParams());
+        brightnessSliders.add(bri);
+        toggleRow(g, L.t("Colori a tempo", "Colours on the beat"), L.t("Cambiano a ogni battito", "They change on every beat"), Tuning.beatColors,
+                on -> { Tuning.beatColors = on; saveBool("beat_colors", on); updateHomeChips(); });
+        col.addView(g, groupParams());
         updateHueVisibility();
 
-        // ---- advanced (collapsed)
-        LinearLayout adv = card();
-        LinearLayout advHead = row();
-        advHead.setGravity(Gravity.CENTER_VERTICAL);
-        TextView advTitle = sectionTitle(L.t("Regolazioni avanzate", "Advanced settings"));
-        advTitle.setPadding(0, 0, 0, 0);
-        advHead.addView(advTitle, weight());
-        TextView arrow = text("⌄", 22, TEXT_2, false);
-        arrow.setGravity(Gravity.CENTER);
-        advHead.addView(arrow, new LinearLayout.LayoutParams(dp(32), dp(32)));
-        adv.addView(advHead, matchWrap());
-        LinearLayout advBody = new LinearLayout(this);
-        advBody.setOrientation(LinearLayout.VERTICAL);
-        advBody.setPadding(0, dp(8), 0, 0);
-        advBody.setVisibility(View.GONE);
-        Motion.animateLayout(adv);
-        advHead.setOnClickListener(v -> {
-            boolean show = advBody.getVisibility() != View.VISIBLE;
-            advBody.setVisibility(show ? View.VISIBLE : View.GONE);
-            arrow.animate().rotation(show ? 180 : 0).setDuration(300).setInterpolator(Motion.EASE_OUT).start();
-            if (show) {
-                advBody.setAlpha(0f);
-                advBody.animate().alpha(1f).setDuration(350).start();
-            }
+        col.addView(cap(L.t("Scene salvate", "Saved scenes")));
+        col.addView(hint(L.t("Una scena ricorda effetto, colori e forma. Tieni premuto per cancellarla.", "A scene remembers effect, colours and shape. Long-press to delete it.")));
+        HorizontalScrollView fs = new HorizontalScrollView(this);
+        fs.setHorizontalScrollBarEnabled(false);
+        fs.setClipToPadding(false);
+        fs.setPadding(dp(20), dp(10), dp(20), 0);
+        favRow2 = row();
+        fs.addView(favRow2);
+        col.addView(fs, matchWrap());
+        renderFavourites();
+    }
+
+    private LinearLayout favRow2;
+
+    private void buildDevicesPage(LinearLayout col) {
+        Ui.IconView diag = new Ui.IconView(this, Ui.Icon.GAUGE, TEXT);
+        diag.setPadding(dp(10), dp(10), dp(10), dp(10));
+        GradientDrawable b = new GradientDrawable();
+        b.setColor(0xCC13151E);
+        b.setCornerRadius(dp(15));
+        diag.setBackground(Motion.ripple(b));
+        diag.setContentDescription(L.t("Diagnostica", "Diagnostics"));
+        diag.setOnClickListener(v -> showDiagnostics());
+        Motion.press(diag);
+        ((LinearLayout) col.getChildAt(0)).addView(diag, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        col.addView(cap(L.t("Le tue luci", "Your lights")));
+        LinearLayout g = group();
+        g.setPadding(dp(8), dp(8), dp(8), dp(8));
+        deviceChips = new LinearLayout(this);
+        deviceChips.setOrientation(LinearLayout.VERTICAL);
+        Motion.animateLayout(deviceChips);
+        g.addView(deviceChips, matchWrap());
+        col.addView(g, groupParams());
+
+        col.addView(cap(L.t("Aggiungi e collega", "Add and connect")));
+        LinearLayout g2 = group();
+        g2.setPadding(dp(8), dp(6), dp(8), dp(6));
+        g2.addView(actionRow(Ui.Icon.SEARCH, L.t("Cerca in rete", "Search network"), L.t("Trova WLED, Yeelight, Govee e Hue", "Finds WLED, Yeelight, Govee and Hue"), v -> discover()), matchWrap());
+        g2.addView(actionRow(Ui.Icon.PLUS, L.t("Aggiungi con l'IP", "Add by IP"), L.t("Se la ricerca non la trova", "If the search does not find it"), v -> askIp()), matchWrap());
+        g2.addView(actionRow(Ui.Icon.CHAIN, L.t("Striscia unica", "Joined strip"), L.t("L'effetto passa da una luce all'altra", "The effect runs across several lights"), v -> editChain()), matchWrap());
+        g2.addView(actionRow(Ui.Icon.GAUGE, L.t("Diagnostica connessione e ritardi", "Connection and latency check"), L.t("Ping e fotogrammi persi", "Ping and dropped frames"), v -> showDiagnostics()), matchWrap());
+        col.addView(g2, groupParams());
+        renderDevices();
+    }
+
+    private View actionRow(Ui.Icon icon, String title, String sub, View.OnClickListener click) {
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(10), dp(10), dp(10), dp(10));
+        Ui.IconView ic = new Ui.IconView(this, icon, 0xFFCBB6FF);
+        ic.setPadding(dp(9), dp(9), dp(9), dp(9));
+        GradientDrawable ib = new GradientDrawable();
+        ib.setColor(0x2A8B5CF6);
+        ib.setCornerRadius(dp(13));
+        ic.setBackground(ib);
+        r.addView(ic, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setPadding(dp(14), 0, 0, 0);
+        t.addView(text(title, 15, TEXT, true));
+        t.addView(text(sub, 12, TEXT_2, false));
+        r.addView(t, weight());
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(0x00000000);
+        d.setCornerRadius(dp(16));
+        r.setBackground(Motion.ripple(d));
+        r.setOnClickListener(v -> { Ui.tap(v); click.onClick(v); });
+        Motion.press(r);
+        return r;
+    }
+
+    private void buildAudioPage(LinearLayout col) {
+        col.addView(cap(L.t("Cosa ascolta", "What it listens to")));
+        Ui.Segmented src = new Ui.Segmented(this, new String[]{L.t("Musica del telefono", "Phone audio"), L.t("Microfono", "Microphone")}, Tuning.micMode ? 1 : 0);
+        src.listener = i -> {
+            Tuning.micMode = i == 1;
+            saveBool("mic_mode", Tuning.micMode);
+            if (CaptureService.running) toast(L.t("Ferma e riavvia per cambiare sorgente", "Stop and start again to change the source"));
+            updateHomeChips();
+        };
+        col.addView(src, groupParams());
+        col.addView(hint(L.t("Il microfono serve per la musica da TV, PC o casse esterne.", "Use the microphone for music from a TV, PC or external speakers.")));
+        col.addView(cap(L.t("Reazione alla musica", "How it reacts")));
+        LinearLayout g = group();
+        LinearLayout tuning = new LinearLayout(this);
+        tuning.setOrientation(LinearLayout.VERTICAL);
+        g.addView(tuning, matchWrap());
+        buildTuningSliders(tuning);
+        TextView reset = pill(L.t("Ripristina valori audio", "Reset audio settings"), false, v -> {
+            SharedPreferences.Editor e = prefs.edit();
+            for (String k : TUNING_KEYS) e.remove(k);
+            e.apply();
+            loadTuning();
+            tuning.removeAllViews();
+            buildTuningSliders(tuning);
         });
-        buildAdvanced(advBody);
-        adv.addView(advBody, matchWrap());
-        root.addView(adv, cardParams());
+        LinearLayout.LayoutParams rp = matchWrap();
+        rp.topMargin = dp(10);
+        g.addView(reset, rp);
+        col.addView(g, groupParams());
+        col.addView(cap(L.t("Batteria", "Battery")));
+        LinearLayout g2 = group();
+        toggleRow(g2, L.t("Risparmio batteria", "Battery saver"), L.t("25 aggiornamenti al secondo invece di 50", "25 updates per second instead of 50"), Tuning.batterySaver,
+                on -> { Tuning.batterySaver = on; saveBool("battery_saver", on); });
+        col.addView(g2, groupParams());
+    }
 
-        TextView note = text(L.t("Quando Android chiede cosa condividere, scegli lo schermo intero. ", "When Android asks what to share, choose the entire screen. ")
-                + L.t("Alcune app non permettono di catturare il loro audio.", "Some apps do not allow their audio to be captured."), 12, TEXT_2, false);
-        note.setPadding(dp(4), dp(8), dp(4), 0);
-        root.addView(note);
+    private void buildClockPage(LinearLayout col) {
+        col.addView(hint(L.t("Per il word clock 11×10. Le parole si accendono a tempo con l'effetto \"Parole a tempo\"; la griglia si imposta da Dispositivi.",
+                "For the 11×10 word clock. Words light up in time with the \"Words on the beat\" effect; set the grid in Devices.")));
+        col.addView(cap(L.t("Cosa mostra", "What it shows")));
+        LinearLayout g = group();
+        toggleRow(g, L.t("Solo l'ora", "Only the time"), L.t("Gli effetti colorano solo le lettere dell'ora", "Effects only colour the letters of the time"), Tuning.clockTimeOnly,
+                on -> { Tuning.clockTimeOnly = on; saveBool("clock_time", on); });
+        col.addView(g, groupParams());
+        col.addView(cap(L.t("Sul drop", "On the drop")));
+        Ui.Segmented drop = new Ui.Segmented(this, new String[]{L.t("Niente", "Nothing"), L.t("Tutto acceso", "All lit"), L.t("Effetto 5 s", "Effect 5 s")}, Tuning.clockDrop);
+        drop.listener = i -> { Tuning.clockDrop = i; save("clock_drop", i); };
+        col.addView(drop, groupParams());
+        col.addView(hint(L.t("\"Effetto 5 s\": per 5 secondi l'effetto si vede su tutte le lettere, poi torna l'ora.",
+                "\"Effect 5 s\": for 5 seconds the effect shows on every letter, then the time comes back.")));
+    }
 
-        ScrollView sv = new ScrollView(this);
-        sv.setVerticalScrollBarEnabled(false);
-        sv.addView(root);
-        // slow coloured lights behind everything, moving a little slower than the page when scrolling
-        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
-        aurora = new LiveViews.Aurora(this);
-        frame.addView(aurora, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        frame.addView(sv, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        sv.setOnScrollChangeListener((v, x, y, ox, oy) -> aurora.setScroll(y));
-        setContentView(frame);
-        mainScroll = sv;
-        // after loading a favourite the screen is rebuilt: come back to the same place instead of the top
-        if (restoreScrollY > 0) {
-            int y = restoreScrollY;
-            restoreScrollY = 0;
-            sv.post(() -> sv.scrollTo(0, y));
-        } else {
-            // the sections glide in one after the other
-            Motion.enterStaggered(root, dp(36));
-        }
-        // first launch: a short welcome that explains how the app works
-        if (savedInstanceState == null && !prefs.getBoolean("welcome_seen", false)) {
-            Guide.showWelcome(this, () -> prefs.edit().putBoolean("welcome_seen", true).apply());
-        }
+    private void buildAutoPage(LinearLayout col) {
+        col.addView(cap("Drop"));
+        LinearLayout g = group();
+        toggleRow(g, L.t("Riconosci i drop", "Detect drops"), L.t("Luci calme nella salita, lampo bianco sul drop", "Calm lights in the build-up, white flash on the drop"), Tuning.dropEffects,
+                on -> { Tuning.dropEffects = on; saveBool("drop_fx", on); updateHomeChips(); });
+        col.addView(g, groupParams());
+        col.addView(cap(L.t("Cambio automatico effetto", "Automatic effect change")));
+        int[] cyc = {0, 15, 30, 60};
+        int ci = 0;
+        for (int i = 0; i < cyc.length; i++) if (cyc[i] == Tuning.autoCycleSec) ci = i;
+        Ui.Segmented cycle = new Ui.Segmented(this, new String[]{L.t("Spento", "Off"), "15 s", "30 s", "60 s"}, ci);
+        cycle.listener = i -> { Tuning.autoCycleSec = cyc[i]; save("auto_cycle", cyc[i]); updateHomeChips(); };
+        col.addView(cycle, groupParams());
+        col.addView(hint(L.t("Cambia effetto da solo, sempre sul battito.", "Changes effect by itself, always on the beat.")));
+        col.addView(cap(L.t("Spegni col silenzio", "Stop on silence")));
+        int[] off = {0, 5, 15, 30};
+        int oi = 0;
+        for (int i = 0; i < off.length; i++) if (off[i] == Tuning.autoOffMin) oi = i;
+        Ui.Segmented auto = new Ui.Segmented(this, new String[]{L.t("Mai", "Never"), "5 min", "15 min", "30 min"}, oi);
+        auto.listener = i -> { Tuning.autoOffMin = off[i]; save("auto_off", off[i]); };
+        col.addView(auto, groupParams());
+    }
+
+    private void buildAdvancedPage(LinearLayout col) {
+        LinearLayout g = group();
+        buildAdvanced(g);
+        col.addView(g, groupParams());
     }
 
     // ================================================================ sections
@@ -377,20 +1048,6 @@ public class MainActivity extends Activity {
                 v -> { Tuning.roll = v; save("d_roll", v); });
         slider(box, L.t("Velocità di scorrimento", "Scroll speed"), 1, 10, Tuning.scrollSpeed, String::valueOf,
                 v -> { Tuning.scrollSpeed = v; save("d_speed", v); });
-
-        box.addView(subTitle("Audio"));
-        LinearLayout tuning = new LinearLayout(this);
-        tuning.setOrientation(LinearLayout.VERTICAL);
-        box.addView(tuning, matchWrap());
-        buildTuningSliders(tuning);
-        box.addView(pill(L.t("Ripristina valori audio", "Reset audio settings"), false, v -> {
-            SharedPreferences.Editor e = prefs.edit();
-            for (String k : TUNING_KEYS) e.remove(k);
-            e.apply();
-            loadTuning();
-            tuning.removeAllViews();
-            buildTuningSliders(tuning);
-        }), matchWrap());
 
         box.addView(subTitle(L.t("Effetti di WLED", "WLED effects")));
         TextView help = text(L.t("In alternativa agli effetti dell'app, il telefono può mandare solo l'audio ", "Instead of the app's effects, the phone can send just the audio ")
@@ -556,28 +1213,6 @@ public class MainActivity extends Activity {
 
     // ================================================================ effect tiles & gradients
 
-    private View effectTile(int index) {
-        LinearLayout t = new LinearLayout(this);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setPadding(dp(14), dp(12), dp(14), dp(12));
-        TextView name = text(DirectEffects.NAMES[index], 15, TEXT, true);
-        TextView desc = text(DirectEffects.DESCRIPTIONS[index], 12, TEXT_2, false);
-        desc.setPadding(0, dp(2), 0, 0);
-        t.addView(name);
-        t.addView(desc);
-        // a small animated preview of the effect, following the music while the app is running
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8));
-        plp.topMargin = dp(10);
-        t.addView(preview.strip(this, index), plp);
-        t.setMinimumHeight(dp(72));
-        t.setOnClickListener(v -> selectEffect(index));
-        Motion.press(t);
-        t.setTag(index);
-        effectTiles.add(t);
-        return t;
-    }
-
-    private LinearLayout moreTileView;
     private LinearLayout favRow;
 
     // ---- favourites: effect + colours + shape, saved by name
@@ -588,29 +1223,40 @@ public class MainActivity extends Activity {
     }
 
     private void renderFavourites() {
-        favRow.removeAllViews();
-        JSONArray favs = loadFavourites();
-        for (int i = 0; i < favs.length(); i++) {
-            JSONObject f = favs.optJSONObject(i);
-            if (f == null) continue;
-            int index = i;
-            TextView chip = pill(f.optString("name", L.t("Preferito", "Favourite")), false, v -> applyFavourite(f));
-            chip.setOnLongClickListener(v -> {
-                new AppDialog(this).setTitle(L.t("Cancellare \"", "Delete \"") + f.optString("name") + "\"?")
-                        .setPositiveButton(L.t("Cancella", "Delete"), (d, w) -> {
-                            JSONArray all = loadFavourites();
-                            all.remove(index);
-                            prefs.edit().putString("favourites", all.toString()).apply();
-                            renderFavourites();
-                        })
-                        .setNegativeButton(L.t("Annulla", "Cancel"), null).show();
-                return true;
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = dp(8);
-            favRow.addView(chip, lp);
+        for (LinearLayout target : new LinearLayout[]{favRow, favRow2}) {
+            if (target == null) continue;
+            target.removeAllViews();
+            JSONArray favs = loadFavourites();
+            for (int i = 0; i < favs.length(); i++) {
+                JSONObject f = favs.optJSONObject(i);
+                if (f == null) continue;
+                int index = i;
+                TextView chip = chip(f.optString("name", L.t("Preferito", "Favourite")), v -> applyFavourite(f));
+                chip.setPadding(dp(18), dp(12), dp(18), dp(12));
+                chip.setOnLongClickListener(v -> {
+                    new AppDialog(this).setTitle(L.t("Cancellare \"", "Delete \"") + f.optString("name") + "\"?")
+                            .setPositiveButton(L.t("Cancella", "Delete"), (d, w) -> {
+                                JSONArray all = loadFavourites();
+                                all.remove(index);
+                                prefs.edit().putString("favourites", all.toString()).apply();
+                                renderFavourites();
+                            })
+                            .setNegativeButton(L.t("Annulla", "Cancel"), null).show();
+                    return true;
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.rightMargin = dp(8);
+                target.addView(chip, lp);
+            }
+            TextView add = chip(L.t("+  Salva scena", "+  Save scene"), v -> saveFavourite());
+            add.setPadding(dp(18), dp(12), dp(18), dp(12));
+            GradientDrawable d = new GradientDrawable();
+            d.setColor(0x00000000);
+            d.setStroke(dp(1), 0x40FFFFFF, dp(5), dp(4));
+            d.setCornerRadius(dp(20));
+            add.setBackground(Motion.ripple(d));
+            target.addView(add);
         }
-        favRow.addView(pill(L.t("+ Salva attuale", "+ Save current"), true, v -> saveFavourite()));
     }
 
     private void saveFavourite() {
@@ -646,83 +1292,11 @@ public class MainActivity extends Activity {
         if (f.has("d_additive")) e.putBoolean("d_additive", f.optBoolean("d_additive"));
         e.putBoolean("mode_direct", true);
         e.apply();
-        // rebuild the screen so every control shows the loaded values, keeping the scroll position
-        restoreScrollY = mainScroll != null ? mainScroll.getScrollY() : 0;
+        // rebuild the screen so every control shows the loaded values, on the same page
+        restorePage = currentPage;
         recreate();
     }
 
-    /** The "Altri effetti" tile; shows the current effect when it is not one of the main ones. */
-    private View moreTile() {
-        LinearLayout t = new LinearLayout(this);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setPadding(dp(14), dp(12), dp(14), dp(12));
-        t.addView(text(L.t("Altri effetti  →", "More effects  →"), 15, TEXT, true));
-        TextView sub = text("", 12, TEXT_2, false);
-        sub.setPadding(0, dp(2), 0, 0);
-        t.addView(sub);
-        t.setMinimumHeight(dp(72));
-        t.setOnClickListener(v -> showAllEffects());
-        Motion.press(t);
-        moreTileView = t;
-        return t;
-    }
-
-    private void showAllEffects() {
-        AppDialog[] dlg = new AppDialog[1];
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, dp(4), 0, dp(4));
-        box.setBackgroundColor(CARD);
-        List<View> dialogTiles = new ArrayList<>();
-        for (int c = 0; c < DirectEffects.CATEGORIES.length; c++) {
-            box.addView(subTitle(DirectEffects.CATEGORY_NAMES[c]));
-            int[] list = DirectEffects.CATEGORIES[c];
-            for (int k = 0; k < list.length; k += 2) {
-                LinearLayout r = row();
-                View a = effectTile(list[k]);
-                dialogTiles.add(a);
-                r.addView(a, weight());
-                r.addView(space(dp(10)));
-                if (k + 1 < list.length) {
-                    View b = effectTile(list[k + 1]);
-                    dialogTiles.add(b);
-                    r.addView(b, weight());
-                } else {
-                    r.addView(new View(this), weight());
-                }
-                LinearLayout.LayoutParams lp = matchWrap();
-                lp.topMargin = dp(8);
-                box.addView(r, lp);
-            }
-        }
-        for (View t : dialogTiles) {
-            int idx = (int) t.getTag();
-            // stay open so several effects can be tried in a row; the tapped one is highlighted
-            t.setOnClickListener(v -> selectEffect(idx));
-        }
-        updateEffectTiles();
-        ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(CARD);
-        sv.addView(box);
-        dlg[0] = new AppDialog(this).setTitle(L.t("Tutti gli effetti", "All effects")).setView(sv)
-                .setNegativeButton(L.t("Chiudi", "Close"), null).create();
-        dlg[0].setOnDismissListener(d -> {
-            effectTiles.removeAll(dialogTiles);
-            List<View> strips = new ArrayList<>();
-            for (View t : dialogTiles) strips.add(((LinearLayout) t).getChildAt(2));
-            preview.remove(strips);
-        });
-        dlg[0].show();
-    }
-
-    private String autoOffLabel() {
-        return Tuning.autoOffMin == 0 ? L.t("Spegni col silenzio: mai", "Stop on silence: never") : L.t("Spegni dopo ", "Stop after ") + Tuning.autoOffMin + L.t(" min di silenzio", " min of silence");
-    }
-
-    private String cycleLabel() {
-        int sec = Tuning.autoCycleSec;
-        return L.t("Cambio automatico effetto: ", "Automatic effect change: ") + (sec == 0 ? L.t("spento", "off") : sec < 60 ? L.t("ogni ", "every ") + sec + " s" : L.t("ogni minuto", "every minute"));
-    }
 
     private void selectEffect(int index) {
         Tuning.directEffect = index;
@@ -731,87 +1305,37 @@ public class MainActivity extends Activity {
             if (wledSwitch != null) wledSwitch.setChecked(false); // listener switches back to app effects
             toast(L.t("Uso gli effetti dell'app", "Using the app's effects"));
         }
+        boolean onRail = false;
+        if (fxRail != null) for (int i = 0; i < fxRail.getChildCount(); i++) if ((int) fxRail.getChildAt(i).getTag() == index) onRail = true;
+        if (fxRail != null && !onRail) renderFxRail();
         updateEffectTiles();
         updateHueVisibility();
+        updateStage(true);
     }
 
-    private View selectedTile;
+    private final java.util.Set<View> selectedTiles = new java.util.HashSet<>();
 
+    /** Highlights the playing effect everywhere it is shown (home cards, effects list). */
     private void updateEffectTiles() {
-        if (moreTileView != null) {
-            boolean other = true;
-            for (int m : DirectEffects.MAIN_EFFECTS) if (m == Tuning.directEffect) other = false;
-            ((TextView) moreTileView.getChildAt(1)).setText(other
-                    ? L.t("Attivo: ", "Active: ") + DirectEffects.NAMES[Tuning.directEffect]
-                    : DirectEffects.NAMES.length + L.t(" effetti in tutto", " effects in total"));
-            GradientDrawable d = other
-                    ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x558B5CF6, 0x55EC4899})
-                    : new GradientDrawable();
-            if (!other) d.setColor(CARD_2);
-            d.setCornerRadius(dp(16));
-            d.setStroke(dp(other ? 2 : 1), other ? ACCENT : 0x22FFFFFF);
-            moreTileView.setBackground(Motion.ripple(d));
-        }
+        int c0 = LiveViews.palette(0), c1 = LiveViews.palette(1);
         for (View t : effectTiles) {
             boolean sel = (int) t.getTag() == Tuning.directEffect;
-            // the chosen tile glows in the colours of its own effect
-            int c0 = LiveViews.palette(0), c1 = LiveViews.palette(1);
+            boolean card = t.getParent() == fxRail;
             GradientDrawable d = sel
-                    ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{LiveViews.withAlpha(c0, 0.38f), LiveViews.withAlpha(c1, 0.22f)})
+                    ? new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{LiveViews.withAlpha(c0, 0.34f), LiveViews.withAlpha(c1, 0.22f)})
                     : new GradientDrawable();
-            if (!sel) d.setColor(CARD_2);
-            d.setCornerRadius(dp(16));
-            d.setStroke(dp(sel ? 2 : 1), sel ? LiveViews.lerpColor(LiveViews.lerpColor(c0, ACCENT, 0.4f), 0xFFFFFFFF, 0.25f) : 0x1FFFFFFF);
+            if (!sel) d.setColor(card ? 0xCC1B1E2A : 0x00000000);
+            d.setCornerRadius(dp(18));
+            if (sel) d.setStroke(dp(2), LiveViews.lerpColor(LiveViews.lerpColor(c0, ACCENT, 0.4f), 0xFFFFFFFF, 0.3f));
             t.setBackground(Motion.ripple(d));
-            if (sel && t != selectedTile) Motion.pop(t);
-            if (sel) selectedTile = t;
+            if (sel && !selectedTiles.contains(t)) Motion.pop(t);
+            if (sel) selectedTiles.add(t); else selectedTiles.remove(t);
         }
-    }
-
-    private View gradientChip(int index) {
-        LinearLayout chip = new LinearLayout(this);
-        chip.setOrientation(LinearLayout.VERTICAL);
-        chip.setGravity(Gravity.CENTER_HORIZONTAL);
-        chip.setPadding(dp(4), dp(4), dp(4), dp(4));
-        View swatch = new View(this);
-        int[] stops = DirectEffects.GRADIENTS[index];
-        int[] colors = new int[stops.length];
-        for (int i = 0; i < stops.length; i++) colors[i] = 0xFF000000 | stops[i];
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors);
-        g.setCornerRadius(dp(12));
-        swatch.setBackground(g);
-        chip.addView(swatch, new LinearLayout.LayoutParams(dp(76), dp(40)));
-        TextView label = text(DirectEffects.GRADIENT_NAMES[index], 12, TEXT_2, false);
-        label.setPadding(0, dp(4), 0, 0);
-        chip.addView(label);
-        chip.setTag(index);
-        chip.setOnClickListener(v -> {
-            Tuning.gradient = index;
-            save("d_gradient", index);
-            updateGradientChips();
-            updateEffectTiles(); // the chosen tile takes the new colours
-        });
-        Motion.press(chip);
-        gradientChips.add(chip);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = dp(6);
-        chip.setLayoutParams(lp);
-        return chip;
     }
 
     private void updateGradientChips() {
-        for (View c : gradientChips) {
-            boolean sel = (int) c.getTag() == Tuning.gradient;
-            GradientDrawable d = new GradientDrawable();
-            d.setCornerRadius(dp(16));
-            d.setColor(Color.TRANSPARENT);
-            d.setStroke(dp(2), sel ? Color.WHITE : Color.TRANSPARENT);
-            c.setBackground(d);
-            ((TextView) ((LinearLayout) c).getChildAt(1)).setTextColor(sel ? TEXT : TEXT_2);
-            View swatch = ((LinearLayout) c).getChildAt(0);
-            swatch.animate().scaleX(sel ? 1.06f : 0.94f).scaleY(sel ? 1.06f : 0.94f).alpha(sel ? 1f : 0.75f)
-                    .setDuration(320).setInterpolator(new android.view.animation.OvershootInterpolator(2.5f)).start();
-        }
+        for (Ui.Orb o : orbs) o.setSelected2((int) o.getTag() == Tuning.gradient);
+        for (TextView l : orbLabels) l.setTextColor((int) l.getTag() == Tuning.gradient ? TEXT : TEXT_2);
     }
 
     private void updateHueVisibility() {
@@ -855,6 +1379,12 @@ public class MainActivity extends Activity {
     }
 
     private void renderDevices() {
+        if (countChip != null) {
+            int on = 0;
+            for (String k : devices.keySet()) if (!Tuning.disabled.contains(k)) on++;
+            countChip.setText("  " + on + (on == 1 ? L.t(" luce", " light") : L.t(" luci", " lights")) + "   ");
+        }
+        if (deviceChips == null) return;
         deviceChips.removeAllViews();
         if (devices.isEmpty() && discovered.isEmpty()) {
             TextView empty = text(L.t("Nessun dispositivo. Premi \"Cerca in rete\".", "No devices. Tap \"Search network\"."), 13, TEXT_2, false);
@@ -876,12 +1406,11 @@ public class MainActivity extends Activity {
             if (bri != null) extra += " · " + bri + "%";
             int link = Tuning.chain.indexOf(key);
             if (link >= 0 && Tuning.chain.size() >= 2) extra += L.t(" · striscia unica ", " · joined strip ") + (link + 1) + "/" + Tuning.chain.size();
-            View r = deviceRow(Tuning.disabled.contains(key) ? "○" : "●", name, kind + ip + extra, true, v -> deviceOptions(key, name));
-            Switch sw = new Switch(this);
-            sw.setChecked(!Tuning.disabled.contains(key));
-            sw.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
-            sw.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{ACCENT, 0x55FFFFFF}));
-            sw.setOnCheckedChangeListener((b, on) -> setDeviceOn(key, on));
+            boolean clock = Tuning.matrixWidth.containsKey(key) || name.toLowerCase(java.util.Locale.ROOT).contains("orolog") || name.toLowerCase(java.util.Locale.ROOT).contains("clock");
+            View r = deviceRow(clock ? Ui.Icon.CLOCK : Ui.Icon.BULB, !Tuning.disabled.contains(key), name, kind + ip + extra, true, v -> deviceOptions(key, name));
+            Ui.Toggle sw = new Ui.Toggle(this, !Tuning.disabled.contains(key));
+            sw.setContentDescription(name);
+            sw.listener = on -> setDeviceOn(key, on);
             ((LinearLayout) r).addView(sw);
             deviceChips.addView(r);
         }
@@ -892,28 +1421,31 @@ public class MainActivity extends Activity {
                     : key.startsWith("g:") ? L.t("Govee trovata · tocca per aggiungere", "Govee found · tap to add")
                     : key.startsWith("hb:") ? L.t("Bridge Philips Hue · tocca per associare", "Philips Hue bridge · tap to pair")
                     : L.t("WLED trovato · tocca per aggiungere", "WLED found · tap to add");
-            deviceChips.addView(deviceRow("+", e.getValue(), sub, false,
+            deviceChips.addView(deviceRow(Ui.Icon.PLUS, false, e.getValue(), sub, false,
                     v -> { if (key.startsWith("hb:")) pairHue(key.substring(3)); else addDevice(key); }));
         }
     }
 
-    private View deviceRow(String icon, String title, String subtitle, boolean added, View.OnClickListener click) {
+    private View deviceRow(Ui.Icon icon, boolean lit, String title, String subtitle, boolean added, View.OnClickListener click) {
         LinearLayout r = row();
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(dp(12), dp(10), dp(12), dp(10));
+        r.setPadding(dp(10), dp(10), dp(10), dp(10));
         GradientDrawable d = new GradientDrawable();
-        d.setColor(added ? CARD_2 : Color.TRANSPARENT);
+        d.setColor(Color.TRANSPARENT);
         d.setCornerRadius(dp(16));
-        if (!added) d.setStroke(dp(1), 0x44FFFFFF, dp(6), dp(4));
-        else d.setStroke(dp(1), 0x14FFFFFF);
+        if (!added) d.setStroke(dp(1), 0x33FFFFFF, dp(6), dp(4));
         r.setBackground(Motion.ripple(d));
-        TextView ic = text(icon, 16, added ? 0xFF34D399 : ACCENT, true);
-        ic.setPadding(0, 0, dp(12), 0);
-        r.addView(ic);
-        // a light that breathes while the app is sending to this device
-        if (added && "●".equals(icon) && CaptureService.running && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            android.animation.ObjectAnimator glow = android.animation.ObjectAnimator.ofFloat(ic, View.ALPHA, 1f, 0.3f);
-            glow.setDuration(700);
+        Ui.IconView ic = new Ui.IconView(this, icon, lit || !added ? 0xFFCBB6FF : 0xFF5D6378);
+        ic.setPadding(dp(9), dp(9), dp(9), dp(9));
+        GradientDrawable ib = new GradientDrawable();
+        ib.setColor(lit || !added ? 0x2A8B5CF6 : 0x14FFFFFF);
+        ib.setCornerRadius(dp(13));
+        ic.setBackground(ib);
+        r.addView(ic, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        // the icon breathes while the app is sending to this light
+        if (added && lit && CaptureService.running && Ui.animationsOn()) {
+            android.animation.ObjectAnimator glow = android.animation.ObjectAnimator.ofFloat(ic, View.ALPHA, 1f, 0.45f);
+            glow.setDuration(800);
             glow.setRepeatMode(android.animation.ValueAnimator.REVERSE);
             glow.setRepeatCount(android.animation.ValueAnimator.INFINITE);
             glow.start();
@@ -921,12 +1453,15 @@ public class MainActivity extends Activity {
         Motion.press(r);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(14), 0, dp(8), 0);
         col.addView(text(title, 15, TEXT, true));
-        col.addView(text(subtitle, 12, TEXT_2, false));
+        TextView st = text(subtitle, 12, TEXT_2, false);
+        st.setMaxLines(2);
+        col.addView(st);
         r.addView(col, weight());
-        r.setOnClickListener(click);
+        r.setOnClickListener(v -> { Ui.tap(v); click.onClick(v); });
         LinearLayout.LayoutParams lp = matchWrap();
-        lp.bottomMargin = dp(8);
+        lp.bottomMargin = dp(2);
         r.setLayoutParams(lp);
         return r;
     }
@@ -1353,7 +1888,7 @@ public class MainActivity extends Activity {
                         : Tuning.ledCount.containsKey(key) ? Tuning.ledCount.get(key) + " LED"
                         : info.length > 1 && !info[1].isEmpty() && !info[1].equals("0") ? info[1] + " LED" : "WLED";
                 String sub = (at >= 0 ? L.t("Posizione ", "Position ") + (at + 1) + " · " : L.t("Non unita · ", "Not joined · ")) + size;
-                list.addView(deviceRow(at >= 0 ? String.valueOf(at + 1) : "○", displayName(key), sub, at >= 0, v -> {
+                list.addView(deviceRow(at >= 0 ? Ui.Icon.CHAIN : Ui.Icon.PLUS, at >= 0, displayName(key), sub, true, v -> {
                     if (!picked.remove(key)) picked.add(key);
                     fill[0].run();
                 }));
@@ -1577,57 +2112,68 @@ public class MainActivity extends Activity {
             if (on != lastShownRunning || firstRefresh) {
                 firstRefresh = false;
                 lastShownRunning = on;
-                power.setOn(on);
-                ((GradientDrawable) statusDot.getBackground()).setColor(on ? 0xFF34D399 : TEXT_2);
+                homePlay.setOn(on);
+                miniPlay.setOn(on);
+                stageLabel.setText(on ? L.t("IN RIPRODUZIONE", "NOW PLAYING") : L.t("PRONTO", "READY"));
+                ((GradientDrawable) stageDot.getBackground()).setColor(on ? 0xFF34D399 : TEXT_2);
                 pulseStatusDot(on);
                 renderDevices(); // device lights start or stop breathing
             }
             if (Tuning.directEffect != shownEffect) {
+                // changed from outside the screen too (auto change, notification)
                 shownEffect = Tuning.directEffect;
-                updateEffectTiles();
-                updateHueVisibility();
+                selectEffectShown();
             }
             String s = CaptureService.status;
+            String grad = Tuning.directEffect == DirectEffects.PULSE ? L.t("Colore singolo", "Single colour") : DirectEffects.GRADIENT_NAMES[Tuning.gradient];
             setStatus(on || s.startsWith(L.t("Errore", "Error")) || s.startsWith(L.t("Permesso", "Permission")) || s.startsWith(L.t("Fermato", "Stopped"))
-                    ? s : L.t("Pronto. Fai partire la musica e premi Avvia.", "Ready. Play some music and tap Start."));
-            AudioAnalyzer a = CaptureService.analyzer;
-            bars.update(on && a != null ? a : null);
+                    ? s : grad + L.t(" · premi play per iniziare", " · tap play to start"));
             // the animated views draw themselves frame by frame; make sure they are going after a pause
-            power.invalidate();
-            bars.invalidate();
+            homePlay.invalidate();
+            miniPlay.invalidate();
             aurora.invalidate();
             ui.postDelayed(this, 50);
         }
     };
 
+    private void selectEffectShown() {
+        boolean onRail = false;
+        for (int i = 0; i < fxRail.getChildCount(); i++) if ((int) fxRail.getChildAt(i).getTag() == Tuning.directEffect) onRail = true;
+        if (!onRail) renderFxRail();
+        updateEffectTiles();
+        updateHueVisibility();
+        updateStage(true);
+    }
+
     private String shownStatus = "";
     private boolean statusFading;
 
+    /** The line under the effect name (and in the mini player); fades when it really changes. */
     private void setStatus(String s) {
         if (s.equals(shownStatus)) return;
         String old = shownStatus;
         shownStatus = s;
+        miniSub.setText(s);
         if (statusFading) return; // the fade in progress picks up the newest text at its end
-        // a soft cross-fade for real changes, not for the numbers that update all the time
         boolean bigChange = old.isEmpty() || !s.regionMatches(0, old, 0, Math.min(10, Math.min(s.length(), old.length())));
-        if (!bigChange) { statusView.setText(s); return; }
+        if (!bigChange || !Ui.animationsOn()) { stageSub.setText(s); return; }
         statusFading = true;
-        statusView.animate().alpha(0f).translationY(-dp(4)).setDuration(120).withEndAction(() -> {
-            statusView.setText(shownStatus);
-            statusView.setTranslationY(dp(4));
+        stageSub.animate().alpha(0f).translationY(-dp(4)).setDuration(120).withEndAction(() -> {
+            stageSub.setText(shownStatus);
+            stageSub.setTranslationY(dp(4));
             statusFading = false;
-            statusView.animate().alpha(1f).translationY(0).setDuration(220).setInterpolator(Motion.EASE_OUT).start();
+            stageSub.animate().alpha(1f).translationY(0).setDuration(240).setInterpolator(Motion.EASE_OUT).start();
         }).start();
     }
 
     private android.animation.ObjectAnimator dotPulse;
 
-    /** The status light breathes while the app is listening (not when the phone has animations turned off). */
+    /** The light in the header chip breathes while the app is listening (not when the phone has animations off). */
     private void pulseStatusDot(boolean on) {
         if (dotPulse != null) { dotPulse.cancel(); dotPulse = null; }
-        statusDot.setScaleX(1); statusDot.setScaleY(1); statusDot.setAlpha(1);
-        if (!on || !android.animation.ValueAnimator.areAnimatorsEnabled()) return;
-        dotPulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(statusDot,
+        stageDot.setScaleX(1); stageDot.setScaleY(1); stageDot.setAlpha(1);
+        if (!on || !Ui.animationsOn()) return;
+        dotPulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(stageDot,
                 android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.5f),
                 android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.5f),
                 android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 1f, 0.45f));
@@ -1830,7 +2376,7 @@ public class MainActivity extends Activity {
     interface IntChange { void changed(int v); }
     interface BoolChange { void changed(boolean on); }
 
-    private TextView text(String s, int sp, int color, boolean bold) {
+    private TextView text(String s, float sp, int color, boolean bold) {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(sp);
@@ -1911,46 +2457,46 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    private void slider(LinearLayout parent, String name, int min, int max, int value, IntFormat fmt, IntChange onChange) {
+    /** A labelled slider row (label left, value right, animated slider below). */
+    private Ui.Slider slider(LinearLayout parent, String name, int min, int max, int value, IntFormat fmt, IntChange onChange) {
         LinearLayout head = row();
-        head.setPadding(0, dp(12), 0, 0);
-        TextView label = text(name, 14, TEXT, false);
-        TextView val = text("", 14, TEXT_2, false);
+        head.setPadding(dp(2), dp(14), dp(2), 0);
+        TextView label = text(name, 14.5f, TEXT, true);
+        TextView val = text("", 13.5f, TEXT_2, true);
         head.addView(label, weight());
         head.addView(val);
-        SeekBar bar = new SeekBar(this);
-        bar.setMax(max - min);
-        int start = Math.max(min, Math.min(max, value));
-        bar.setProgress(start - min);
-        bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
-        bar.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
-        bar.setProgressBackgroundTintList(ColorStateList.valueOf(0x44FFFFFF));
-        val.setText(fmt.format(start));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
-                val.setText(fmt.format(p + min));
-                if (fromUser) onChange.changed(p + min);
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) { }
-            @Override public void onStopTrackingTouch(SeekBar s) { }
-        });
+        Ui.Slider bar = new Ui.Slider(this, min, max, value);
+        bar.format = fmt::format;
+        val.setText(fmt.format(bar.getValue()));
+        bar.listener = (v, user) -> {
+            val.setText(fmt.format(v));
+            if (user) onChange.changed(v);
+        };
         parent.addView(head, matchWrap());
         parent.addView(bar, matchWrap());
+        return bar;
     }
 
-    @SuppressWarnings("UseSwitchCompatOrMaterialCode")
-    private Switch toggleRow(LinearLayout parent, String name, boolean value, BoolChange onChange) {
+    private Ui.Toggle toggleRow(LinearLayout parent, String name, boolean value, BoolChange onChange) {
+        return toggleRow(parent, name, null, value, onChange);
+    }
+
+    /** A setting with a switch; the whole row can be tapped. */
+    private Ui.Toggle toggleRow(LinearLayout parent, String name, String sub, boolean value, BoolChange onChange) {
         LinearLayout r = row();
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(10), 0, dp(2));
-        r.addView(text(name, 14, TEXT, false), weight());
-        Switch sw = new Switch(this);
-        sw.setChecked(value);
-        sw.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
-        sw.setTrackTintList(new ColorStateList(
-                new int[][]{{android.R.attr.state_checked}, {}}, new int[]{ACCENT, 0x55FFFFFF}));
-        sw.setOnCheckedChangeListener((b, on) -> onChange.changed(on));
+        r.setPadding(dp(2), dp(12), 0, dp(10));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.addView(text(name, 14.5f, TEXT, true));
+        if (sub != null) t.addView(text(sub, 12, TEXT_2, false));
+        t.setPadding(0, 0, dp(12), 0);
+        r.addView(t, weight());
+        Ui.Toggle sw = new Ui.Toggle(this, value);
+        sw.setContentDescription(name);
+        sw.listener = onChange::changed;
         r.addView(sw);
+        r.setOnClickListener(v -> sw.performClick());
         parent.addView(r, matchWrap());
         return sw;
     }

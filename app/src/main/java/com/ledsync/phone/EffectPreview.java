@@ -69,7 +69,12 @@ final class EffectPreview {
     }
 
     Strip strip(Context c, int effect) {
-        Strip s = new Strip(c, effect);
+        return strip(c, effect, 30, false);
+    }
+
+    /** A bigger strip with more LEDs and a soft glow under each light (the stage on the home page). */
+    Strip strip(Context c, int effect, int leds, boolean glow) {
+        Strip s = new Strip(c, effect, leds, glow);
         strips.add(s);
         return s;
     }
@@ -91,22 +96,32 @@ final class EffectPreview {
 
     /** A row of LEDs showing one effect. */
     static final class Strip extends View {
-        private static final int LEDS = 30;
+        private final int LEDS;
+        private final boolean glow;
         private static final int[] GAMMA = new int[256];
         static {
             for (int i = 0; i < 256; i++) GAMMA[i] = (int) Math.round(255 * Math.pow(i / 255.0, 0.55));
         }
         private final DirectEffects fx = new DirectEffects();
-        private final byte[] px = new byte[LEDS * 3];
+        private final byte[] px;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         int effect;
         float dim = 1f;
 
-        Strip(Context c, int effect) {
+        Strip(Context c, int effect, int leds, boolean glow) {
             super(c);
             this.effect = effect;
+            this.LEDS = leds;
+            this.glow = glow;
+            px = new byte[leds * 3];
+            if (glow) {
+                halo.setMaskFilter(new android.graphics.BlurMaskFilter(c.getResources().getDisplayMetrics().density * 9,
+                        android.graphics.BlurMaskFilter.Blur.NORMAL));
+            }
         }
+
+        private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         void clear() {
             java.util.Arrays.fill(px, (byte) 0);
@@ -119,19 +134,26 @@ final class EffectPreview {
 
         @Override
         protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight();
-            float gap = Math.max(1, w * 0.006f);
+            float w = getWidth(), h = glow ? getHeight() * 0.24f : getHeight();
+            float top = glow ? getHeight() * 0.22f : 0;
+            float gap = Math.max(1, w * (glow ? 0.004f : 0.006f));
             float lw = (w - gap * (LEDS - 1)) / LEDS;
             float r = Math.min(lw, h) / 2;
             for (int i = 0; i < LEDS; i++) {
                 // brightened for the screen: real LEDs look much brighter than the same value on a phone
                 int red = (int) (GAMMA[px[i * 3] & 255] * dim), g = (int) (GAMMA[px[i * 3 + 1] & 255] * dim), b = (int) (GAMMA[px[i * 3 + 2] & 255] * dim);
                 float x = i * (lw + gap);
-                rect.set(x, 0, x + lw, h);
+                rect.set(x, top, x + lw, top + h);
                 paint.setColor(0x14FFFFFF);
                 c.drawRoundRect(rect, r, r, paint);
                 if (red + g + b > 6) {
-                    paint.setColor(0xFF000000 | (red << 16) | (g << 8) | b);
+                    int col = 0xFF000000 | (red << 16) | (g << 8) | b;
+                    if (glow) {
+                        // light spilling around the LED, like on a wall
+                        halo.setColor((col & 0xFFFFFF) | 0x55000000);
+                        c.drawRect(x, top + h * 0.2f, x + lw, top + h * 1.6f, halo);
+                    }
+                    paint.setColor(col);
                     c.drawRoundRect(rect, r, r, paint);
                 }
             }
