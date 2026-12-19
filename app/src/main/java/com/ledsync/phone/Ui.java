@@ -732,6 +732,7 @@ final class Ui {
             m.setRotate(200 + rot, cx, cy);
             shader.setLocalMatrix(m);
             p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFFFFFFF); // the ring of a just-unselected orb leaves the paint transparent
             p.setShader(shader);
             float s = 0.92f - 0.1f * sel;
             c.drawCircle(cx, cy, R * s, p);
@@ -805,6 +806,7 @@ final class Ui {
                 p.setStyle(Paint.Style.FILL);
             }
             float s = R * (1 + 0.05f * level * e);
+            p.setColor(0xFFFFFFFF); // the beat ring leaves the paint semi-transparent
             p.setShader(new LinearGradient(cx - s, cy - s, cx + s, cy + s, ACCENT, ACCENT_2, Shader.TileMode.CLAMP));
             c.drawCircle(cx, cy, s, p);
             p.setShader(null);
