@@ -42,8 +42,15 @@ final class DropDetector {
     volatile int lifts;
 
     private static final double LIFT_GAP_DB = 8, LIFT_JUMP_DB = 8, FLOOR_DB = 25;
-    private static final int LIFT_MIN_GAP = 50, LIFT_WARMUP = 200, LIFT_COOLDOWN = 400, BACK_FRAMES = 15;
-    private double bassMid;
+    private static final int LIFT_WARMUP = 200, LIFT_COOLDOWN = 750, BACK_FRAMES = 1;
+    /**
+     * Only music with a steady beat has drops: the tempo tracker must have been this sure while the bass was
+     * there (ambient, drones and free-time music swell and fade their bass, which looked like random drops).
+     */
+    private static final double MIN_BEAT_CONFIDENCE = 0.40;
+    /** How long the bass must be gone, in bars of 4 beats: a fill of a bar or two is not a drop. */
+    private static final double DROP_BARS = 3, LIFT_BARS = 1.5;
+    private double bassMid, beatConf, beatBpm;
     private int liftGap, backFrames, sinceLift = 100000;
 
     private double bassFast, bassShort, bassRef, highShort, volShort;
@@ -51,11 +58,19 @@ final class DropDetector {
     private int gapFrames, musicFrames, silentFrames;
     private boolean primed;
 
+    /** Frames (50 per second) for this many bars at the tempo heard before the gap; 2.2 s per bar if unknown. */
+    private int barFrames(double bars) {
+        double bar = beatBpm >= 60 ? 4 * 60.0 / beatBpm : 2.2;
+        return (int) Math.round(bars * bar * 50);
+    }
+
     /**
-     * @param bandDb the 16 GEQ band levels in dB of this frame
-     * @param volDb  the frame volume in dBFS
+     * @param bandDb     the 16 GEQ band levels in dB of this frame
+     * @param volDb      the frame volume in dBFS
+     * @param bpm        the tempo tracker's tempo (0 if none)
+     * @param confidence the tempo tracker's confidence, 0..1
      */
-    void process(double[] bandDb, double volDb, boolean silent) {
+    void process(double[] bandDb, double volDb, boolean silent, double bpm, double confidence) {
         sinceDrop++;
         sinceLift++;
         if (state == DROP && sinceDrop >= DROP_FRAMES) state = NORMAL;
@@ -84,10 +99,16 @@ final class DropDetector {
         musicFrames++;
 
         backFrames = bassFast > bassRef - RETURN_DB ? backFrames + 1 : 0;
+        // the beat as it was while the bass played: the tracker may lose it during a break
+        if (gapFrames == 0 && liftGap == 0) {
+            beatConf += (confidence - beatConf) * 0.05;
+            if (confidence > 0.3 && bpm > 0) beatBpm = bpm;
+        }
+        boolean rhythmic = beatConf >= MIN_BEAT_CONFIDENCE;
         // comeback: the bass gone for at least 1 s, then suddenly back near its usual level. bassMid lags
         // ~250 ms, so it is still low on a sudden return but follows a slow swell of the song.
         if (liftGap > 0 && backFrames > 0) {
-            if (liftGap >= LIFT_MIN_GAP && sinceLift > LIFT_COOLDOWN && bassFast - bassMid > LIFT_JUMP_DB) {
+            if (rhythmic && liftGap >= barFrames(LIFT_BARS) && sinceLift > LIFT_COOLDOWN && bassFast - bassMid > LIFT_JUMP_DB) {
                 lifts++;
                 sinceLift = 0;
             }
@@ -101,7 +122,7 @@ final class DropDetector {
             // the drop: the bass is suddenly back after a long enough gap. bassShort lags ~1 s behind, so
             // it is still near the gap level on a sudden return but close to bassFast on a slow fade-in
             double gapBass = gapBassSum / Math.max(1, gapFrames);
-            if (gapFrames >= MIN_GAP && sinceDrop > COOLDOWN && bassFast > bassRef - RETURN_DB
+            if (rhythmic && gapFrames >= Math.max(MIN_GAP, barFrames(DROP_BARS)) && sinceDrop > COOLDOWN && bassFast > bassRef - RETURN_DB
                     && bassFast - Math.max(gapBass, bassShort) > JUMP_DB) {
                 state = DROP;
                 sinceDrop = 0;
@@ -118,7 +139,7 @@ final class DropDetector {
                 gapBassSum += bassFast;
                 // after 30 s the reference starts to forget, so a quiet song without bass leaves this state
                 if (gapFrames > 1500) bassRef += (bassShort - bassRef) * 0.001;
-                if (gapFrames >= MIN_GAP) {
+                if (gapFrames >= MIN_GAP && rhythmic) {
                     double rise = Math.max(highShort - gapHighStart, volShort - gapVolStart);
                     double p = 0.5 * Math.min(1, (gapFrames - MIN_GAP) / 600.0) + 0.5 * clamp01(rise / 8.0);
                     progress += (p - progress) * 0.05;

@@ -19,6 +19,7 @@ public class ClockTimeOnlyTest {
       short[] b=new short[HOP]; byte[] pk=new byte[44]; byte[] px=new byte[N*3]; long t=0;
       int[] snaps={200,240,DROP,DROP+12,DROP+60,DROP+150,DROP+200,DROP+260};
       BufferedImage img=new BufferedImage(snaps.length*(W*S+8), H*S+S+8, BufferedImage.TYPE_INT_RGB);
+      int others=0;
       int sn=0, outside=0, wrongDots=0; double litShow=0; int ns=0, maxBefore=0;
       for(int f=0;f<F;f++){
         for(int i=0;i<HOP;i++,t++){ double s=t/(double)SR, beat=s%0.5, eighth=s%0.25;
@@ -31,6 +32,7 @@ public class ClockTimeOnlyTest {
         fx.update(a); fx.renderMatrix(effect,N,W,0,px); fx.applyDrop(px,N);
         java.time.LocalTime now=java.time.LocalTime.now(); int[] dd=new int[1];
         boolean[] mask=new boolean[W*H]; for(int wd:(int[])tw.invoke(null,now.getHour(),now.getMinute(),dd)) for(int k=0;k<words[wd][2];k++) mask[words[wd][1]*W+words[wd][0]+k]=true;
+        others=0; for(boolean m:mask) if(!m) others++;
         int lit=0, out=0; for(int p=0;p<W*H;p++){ int v=(px[p*3]&255)+(px[p*3+1]&255)+(px[p*3+2]&255); if(v>30){ lit++; if(!mask[p]) out++; } }
         int dots=0; for(int p=W*H;p<N;p++) if((px[p*3]&255)+(px[p*3+1]&255)+(px[p*3+2]&255)>0) dots++;
         int span=mode==1?200:mode==2?250:0;
@@ -44,7 +46,7 @@ public class ClockTimeOnlyTest {
       }
       litShow=ns==0?0:litShow/ns;
       // all lit: nearly every letter outside the time; effect everywhere: clearly some (the effect's own shape)
-      boolean pass=outside==0 && wrongDots==0 && maxBefore>0 && (mode==0 || litShow>(mode==1?W*H*0.7:8));
+      boolean pass=outside==0 && wrongDots==0 && maxBefore>0 && (mode==0 || litShow>(mode==1?others*0.85:8));
       ok&=pass;
       System.out.printf("mode %d %-10s outside the time: %d, wrong minute dots: %d, time letters lit (max) %d, other letters lit in the drop %.1f  %s%n",
           mode, DirectEffects.NAMES[effect], outside, wrongDots, maxBefore, litShow, pass?"ok":"FAIL");

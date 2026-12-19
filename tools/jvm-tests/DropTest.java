@@ -87,15 +87,15 @@ public class DropTest {
     System.out.println("first track: comebacks " + fLifts.getInt(d) + " (the drop, at least)");
     ok &= fLifts.getInt(d) >= 1;
 
-    // a pop/house song with short breaks: every 16 s the kick and bass stop for 1.5 s (or 0.6 s, too short),
-    // then come back at once. The 1.5 s breaks are comebacks, the short ones are not, and none is a drop.
+    // a pop/house song with breaks: every 16 s the kick and bass stop for 4 s (two bars) or 1.5 s (less than a
+    // bar, a fill), then come back at once. The two-bar breaks are comebacks, the fills are not, none is a drop.
     AudioAnalyzer a3 = new AudioAnalyzer(SR); Object d3 = fd.get(a3); t = 0;
     StringBuilder lt = new StringBuilder(); int seen = 0; boolean timing = true;
     for (int f = 0; f < 50 * 80; f++) {
       for (int i = 0; i < HOP; i++, t++) {
         double s = t / (double) SR, beat = s % 0.46875, six = s % 0.1171875, inBar = s % 16;
         boolean longBreak = ((int) (s / 16)) % 2 == 1;
-        boolean brk = s > 10 && inBar >= 14.5 - (longBreak ? 0 : -0.9) - 0 && inBar < 16 && (longBreak || inBar >= 15.4);
+        boolean brk = s > 10 && inBar >= (longBreak ? 12 : 14.5);
         double kick = beat < 0.15 ? Math.exp(-beat * 25) * Math.sin(2 * Math.PI * (50 + 80 * Math.exp(-beat * 40)) * beat) : 0;
         double bass = 0.35 * Math.sin(2 * Math.PI * 55 * s) * (0.6 + 0.4 * Math.exp(-beat * 6));
         double hat = six < 0.03 ? 0.12 * (r.nextDouble() - 0.5) * Math.exp(-six * 150) : 0;

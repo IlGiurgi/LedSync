@@ -21,3 +21,12 @@ steady 3-minute mix that must give no drops); compile it with `DropDetector.java
 
     javac -cp android-34.jar -d out -sourcepath app/src/main/java app/src/main/java/com/ledsync/phone/DelayCalibrator.java tools/jvm-tests/DelayCalibrator*.java
     java -cp out:android-34.jar DelayCalibratorTest
+
+`RealMusicDrops` and `CutBass` check the drop detection on real music: a folder of raw 48 kHz mono s16le clips
+(`NNN.s16`) plus `index.tsv` (`NNN<TAB>bpm<TAB>genre`), e.g. the 30 s clips of the Hugging Face dataset
+TruongScotl/electronic_music_generating converted with ffmpeg. `RealMusicDrops <folder> [v]` lists every drop (D)
+and comeback (c) found in the untouched clips: these are mostly false alarms, there should be very few.
+`CutBass <folder> [v] [bars]` removes the bass of the rhythmic clips for 1, 2, 4 and 8 bars and lets it back in
+at once: 1 bar (a fill) must give nothing, 2 bars a comeback, 4 or more a drop, right at the return.
+2026-12-19, 380 clips: false drops/comebacks 62/93 before the beat and bar rules, 4/8 after; with 4 bars cut
+84 of 161 drops found, 1-bar fills 3 drops in 161.
