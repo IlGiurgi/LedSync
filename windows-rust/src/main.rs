@@ -24,6 +24,7 @@ mod prefs;
 mod settings;
 mod tuning;
 mod ui;
+mod ui_kit;
 mod window;
 #[cfg(test)]
 mod golden_test;

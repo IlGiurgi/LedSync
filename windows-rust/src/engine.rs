@@ -35,6 +35,8 @@ pub struct Live {
     /// The latest analysed frame, for the window's visualiser and effect previews.
     pub frame: Mutex<Option<Arc<Frame>>>,
     pub frame_no: AtomicU64,
+    /// Beats heard so far: the window compares it with the last value it saw, so it never misses one.
+    pub peaks: AtomicU64,
     stop: AtomicBool,
     generation: AtomicU64,
     done: Mutex<Option<Receiver<()>>>,
@@ -217,6 +219,9 @@ fn run_loop(targets: &[String], multicast: bool, demo: bool, run_id: u64) -> Res
         let frame = Arc::new(an.frame());
         *LIVE.frame.lock().unwrap() = Some(frame.clone());
         LIVE.frame_no.fetch_add(1, SeqCst);
+        if frame.peak {
+            LIVE.peaks.fetch_add(1, SeqCst);
+        }
 
         // automatic stop after a long silence
         if frame.silent {
