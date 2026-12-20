@@ -1234,7 +1234,11 @@ impl App {
             let devices = self.st.devices.clone();
             for (key, _) in &devices {
                 let name = self.st.display_name(key);
-                let mut sub = format!("{} · {}", self.st.kind(key), lights::host_of(key));
+                let kind = match tu.led_count.get(key) {
+                    Some(&n) if n > 0 => format!("{n} LED"),
+                    _ => self.st.kind(key),
+                };
+                let mut sub = format!("{kind} · {}", lights::host_of(key));
                 if let Some(at) = tu.chain.iter().position(|k| k == key) {
                     sub += &format!("{}{}", t(" · striscia unica, pezzo ", " · joined strip, part "), at + 1);
                 }

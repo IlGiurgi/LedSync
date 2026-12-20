@@ -200,6 +200,7 @@ fn run_loop(targets: &[String], multicast: bool, demo: bool, run_id: u64) -> Res
     let mut frame_no: u64 = 0;
     let mut silent_since: Option<Instant> = None;
     let mut next_cycle: Option<Instant> = None;
+    let mut cycle_fx = usize::MAX; // effect playing when the timer was last set
     let mut stopped_by_silence = false;
 
     let result = loop {
@@ -240,9 +241,15 @@ fn run_loop(targets: &[String], multicast: bool, demo: bool, run_id: u64) -> Res
         if tu.auto_cycle_sec > 0 && tu.direct_mode {
             let now = Instant::now();
             let period = Duration::from_secs(tu.auto_cycle_sec as u64);
+            // an effect picked by hand gets a full turn before the next automatic change
+            if tu.direct_effect != cycle_fx {
+                cycle_fx = tu.direct_effect;
+                next_cycle = Some(now + period);
+            }
             let due = *next_cycle.get_or_insert(now + period);
             if now >= due && (frame.peak || now >= due + Duration::from_secs(4)) {
                 next_effect();
+                cycle_fx = tuning::snapshot().direct_effect;
                 next_cycle = Some(now + period);
             }
         } else {
