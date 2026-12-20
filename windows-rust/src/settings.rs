@@ -90,6 +90,10 @@ impl Settings {
         t.auto_cycle_sec = i("auto_cycle", 0) as i32;
         t.beat_colors = b("beat_colors", false);
         t.auto_off_min = i("auto_off", 0) as i32;
+        t.drop_effects = b("drop_fx", true);
+        t.clock_time_only = b("clock_time", false);
+        t.clock_drop = i("clock_drop", 1).clamp(0, 2) as i32;
+        t.chain = serde_json::from_str::<Vec<String>>(&prefs::get_string("dev_chain", "[]")).unwrap_or_default();
         t.disabled = string_set("dev_disabled");
         t.flipped = string_set("dev_flip");
         self.custom_names = obj("dev_names");
@@ -125,6 +129,12 @@ impl Settings {
         prefs::put("dev_leds", to_obj(&t.led_count));
         prefs::put("dev_matrix", to_obj(&t.matrix_width));
         prefs::put("dev_names", Value::Object(self.custom_names.clone()).to_string());
+    }
+
+    /// Saves the joined-strip order (Tuning::chain), same format as the phone: a JSON array of device keys.
+    pub fn save_chain(&self) {
+        let t = tuning::snapshot();
+        prefs::put("dev_chain", Value::Array(t.chain.iter().map(|x| json!(x)).collect()).to_string());
     }
 
     pub fn save_hue_users(&self) {

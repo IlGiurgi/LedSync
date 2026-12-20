@@ -35,6 +35,12 @@ pub struct Tuning {
     pub mic_mode: bool,
     pub auto_cycle_sec: i32,
     pub beat_colors: bool,
+    /// Build-ups make the lights calmer and darker, drops flash white (see drops.rs).
+    pub drop_effects: bool,
+    /// Italian 11x10 word clock: effects only on the letters of the time, the whole clock on drops.
+    pub clock_time_only: bool,
+    /// Word clock on a drop or a comeback: CLOCK_DROP_OFF, CLOCK_DROP_SHOW (whole clock lit) or CLOCK_DROP_EFFECT (effect everywhere 5 s).
+    pub clock_drop: i32,
     pub auto_off_min: i32,
     pub disabled: HashSet<String>,
     pub device_effect: HashMap<String, usize>,
@@ -42,7 +48,13 @@ pub struct Tuning {
     pub flipped: HashSet<String>,
     pub led_count: HashMap<String, i32>,
     pub matrix_width: HashMap<String, i32>,
+    /// Lights joined into one long strip, in the order the effect travels through them; empty = not joined.
+    pub chain: Vec<String>,
 }
+
+pub const CLOCK_DROP_OFF: i32 = 0;
+pub const CLOCK_DROP_SHOW: i32 = 1;
+pub const CLOCK_DROP_EFFECT: i32 = 2;
 
 impl Default for Tuning {
     fn default() -> Self {
@@ -50,8 +62,9 @@ impl Default for Tuning {
             range_db: 24.0, bass_db: 0.0, mid_db: 0.0, treble_db: 0.0, gate: 0.0, decay: 0.75, beat_ratio: 1.3,
             delay_ms: 0, direct_mode: true, direct_effect: 0, hue: 0, gradient: 0, mirror: true, blur: 2, roll: 0,
             additive: true, scroll_speed: 3, brightness: 0.8, mic_mode: false, auto_cycle_sec: 0, beat_colors: false,
-            auto_off_min: 0, disabled: HashSet::new(), device_effect: HashMap::new(), device_brightness: HashMap::new(),
+            drop_effects: true, clock_time_only: false, clock_drop: CLOCK_DROP_SHOW, auto_off_min: 0, disabled: HashSet::new(), device_effect: HashMap::new(), device_brightness: HashMap::new(),
             flipped: HashSet::new(), led_count: HashMap::new(), matrix_width: HashMap::new(),
+            chain: Vec::new(),
         }
     }
 }

@@ -53,9 +53,43 @@ impl JRandom {
         val
     }
 
+    pub fn next_boolean(&mut self) -> bool {
+        self.next(1) != 0
+    }
+
     pub fn next_double(&mut self) -> f64 {
         let hi = (self.next(26) as i64) << 27;
         let lo = self.next(27) as i64;
         (hi + lo) as f64 * (1.0 / (1u64 << 53) as f64)
+    }
+}
+
+/// Hour (0..23) and minute of the local time, like java.time.LocalTime.now().
+pub fn local_hour_minute() -> (i32, i32) {
+    #[cfg(windows)]
+    {
+        #[repr(C)]
+        struct SystemTime { year: u16, month: u16, dow: u16, day: u16, hour: u16, minute: u16, second: u16, ms: u16 }
+        unsafe extern "system" {
+            fn GetLocalTime(t: *mut SystemTime);
+        }
+        let mut t = SystemTime { year: 0, month: 0, dow: 0, day: 0, hour: 0, minute: 0, second: 0, ms: 0 };
+        unsafe { GetLocalTime(&mut t) };
+        (t.hour as i32, t.minute as i32)
+    }
+    #[cfg(not(windows))]
+    {
+        #[repr(C)]
+        struct Tm { sec: i32, min: i32, hour: i32, mday: i32, mon: i32, year: i32, wday: i32, yday: i32, isdst: i32, gmtoff: i64, zone: *const i8 }
+        unsafe extern "C" {
+            fn time(t: *mut i64) -> i64;
+            fn localtime_r(t: *const i64, out: *mut Tm) -> *mut Tm;
+        }
+        let mut tm = Tm { sec: 0, min: 0, hour: 0, mday: 0, mon: 0, year: 0, wday: 0, yday: 0, isdst: 0, gmtoff: 0, zone: std::ptr::null() };
+        unsafe {
+            let now = time(std::ptr::null_mut());
+            localtime_r(&now, &mut tm);
+        }
+        (tm.hour, tm.min)
     }
 }

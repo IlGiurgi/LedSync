@@ -4,6 +4,7 @@
 //! (port of AudioAnalyzer.java, same numbers).
 
 use crate::beat::BeatTracker;
+use crate::drops::DropDetector;
 use crate::jmath::round;
 use crate::tuning::Tuning;
 
@@ -29,6 +30,13 @@ pub struct Frame {
     pub tick: bool,
     pub beat_index: i64,
     pub phase: f64,
+    /// Build-up / drop detector: state (drops::NORMAL, BUILD, DROP), build-up progress 0..1, drops and comebacks so far,
+    /// and whether a drop or comeback happened in the last 3 s.
+    pub drop_state: i32,
+    pub drop_progress: f64,
+    pub drop_count: i32,
+    pub drop_lifts: i32,
+    pub drop_recent: bool,
 }
 
 #[derive(Clone)]
@@ -60,6 +68,8 @@ pub struct AudioAnalyzer {
     pub last_power: Vec<f64>,
     pub bin_hz: f64,
     pub beats: BeatTracker,
+    /// Build-ups and drops, updated every frame.
+    pub drops: DropDetector,
 }
 
 impl AudioAnalyzer {
@@ -77,7 +87,7 @@ impl AudioAnalyzer {
             bands: [0.0; 16], band_mean: [0.0; 16], vol_mean: 0.0, primed: false, vol_smooth: 0.0, bass_avg: 0.0,
             frames_since_peak: 1000, frame_counter: 0, last_bands: [0; 16], last_volume: 0.0, last_peak: false,
             last_major_peak_hz: 0.0, last_band_db: [0.0; 16], last_vol_db: -120.0, last_silent: true,
-            last_power: vec![0.0; FFT_SIZE / 2], bin_hz, beats: BeatTracker::default(),
+            last_power: vec![0.0; FFT_SIZE / 2], bin_hz, beats: BeatTracker::default(), drops: DropDetector::default(),
         }
     }
 
@@ -87,7 +97,8 @@ impl AudioAnalyzer {
             band_db: self.last_band_db, vol_db: self.last_vol_db, silent: self.last_silent, power: self.last_power.clone(),
             bin_hz: self.bin_hz, major_peak_hz: self.last_major_peak_hz, peak: self.last_peak, bands: self.last_bands,
             bpm_confident: self.beats.confident(), bpm: self.beats.bpm, tick: self.beats.tick, beat_index: self.beats.beat_index,
-            phase: self.beats.phase,
+            phase: self.beats.phase, drop_state: self.drops.state, drop_progress: self.drops.progress,
+            drop_count: self.drops.count, drop_lifts: self.drops.lifts, drop_recent: self.drops.lift_recent(),
         }
     }
 
@@ -136,6 +147,7 @@ impl AudioAnalyzer {
             self.last_power[k] = self.re[k] * self.re[k] + self.im[k] * self.im[k];
         }
         self.beats.process(&self.last_power, self.bin_hz, silent);
+        self.drops.process(&band_db, vol_db, silent, self.beats.bpm, self.beats.confidence);
 
         let k_min = (60.0 / self.bin_hz) as usize;
         let k_max = (FFT_SIZE / 2 - 1).min((10000.0 / self.bin_hz) as usize);

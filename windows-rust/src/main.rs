@@ -9,7 +9,9 @@ mod analyzer;
 mod audio;
 mod autostart;
 mod beat;
+mod chain;
 mod discovery;
+mod drops;
 mod effects;
 mod engine;
 mod http;
@@ -25,6 +27,8 @@ mod ui;
 mod window;
 #[cfg(test)]
 mod golden_test;
+#[cfg(test)]
+mod drop_test;
 
 #[cfg(windows)]
 use i18n::t;

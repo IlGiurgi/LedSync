@@ -12,17 +12,22 @@ fn run(config: u8) {
     if config == 1 {
         t.mirror = false; t.blur = 0; t.additive = false; t.beat_colors = true; t.gradient = 1; t.roll = 3;
         t.bass_db = 3.0; t.treble_db = -2.0; t.gate = 20.0; t.decay = 0.85; t.range_db = 30.0; t.scroll_speed = 5;
+        t.clock_time_only = true; t.clock_drop = crate::tuning::CLOCK_DROP_EFFECT;
     }
+    // every effect on a strip, then every effect on an 11x10 word clock (+4 minute dots)
+    let fxn = COUNT * 2;
     let n = if config == 1 { 37 } else { 60 };
     let mut an = AudioAnalyzer::new(48000);
-    let mut fx: Vec<DirectEffects> = (0..40).map(|e| DirectEffects::with_random(JRandom::new(42 + e))).collect();
-    let matrix = [EQUALIZER, BANDS, FIRE, ENERGY];
+    let mut fx: Vec<DirectEffects> = (0..fxn).map(|e| DirectEffects::with_random(JRandom::new(42 + e as i64))).collect();
+    for f in fx.iter_mut() {
+        f.fixed_time = Some((10, 22)); // Golden.java pins the clock to 10:22 too
+    }
     let mut p = 0usize;
     let mut pkt = [0u8; 44];
     let mut px = vec![0u8; 600];
-    let mut worst = vec![0i32; 40];
-    let mut first_bad = vec![usize::MAX; 40];
-    let mut over1 = vec![0usize; 40];
+    let mut worst = vec![0i32; fxn];
+    let mut first_bad = vec![usize::MAX; fxn];
+    let mut over1 = vec![0usize; fxn];
     let mut pkt_bad = 0;
     for f in 0..1500 {
         let s: Vec<i16> = (0..960).map(|i| i16::from_be_bytes([data[p + 2 * i], data[p + 2 * i + 1]])).collect();
@@ -34,9 +39,17 @@ fn run(config: u8) {
         }
         p += 44;
         let fr = an.frame();
-        for e in 0..40 {
+        for e in 0..fxn {
             fx[e].update(&fr, &t);
-            let len = if e < 36 { fx[e].render(e, n, 200.0, &t, &mut px); n * 3 } else { fx[e].render_matrix(matrix[e - 36], 114, 11, 200.0, &t, &mut px); 342 };
+            let len = if e < COUNT {
+                fx[e].render(e, n, 200.0, &t, &mut px);
+                fx[e].apply_drop(&mut px, n);
+                n * 3
+            } else {
+                fx[e].render_matrix(e - COUNT, 114, 11, 200.0, &t, &mut px);
+                fx[e].apply_drop(&mut px, 114);
+                342
+            };
             for i in 0..len {
                 let d = (px[i] as i32 - data[p + i] as i32).abs();
                 if d > worst[e] { worst[e] = d; }
@@ -47,8 +60,8 @@ fn run(config: u8) {
     }
     assert_eq!(p, data.len());
     let mut fail = false;
-    for e in 0..40 {
-        let name = if e < 36 { NAMES[e].1.to_string() } else { format!("matrix {}", NAMES[matrix[e - 36]].1) };
+    for e in 0..fxn {
+        let name = if e < COUNT { NAMES[e].1.to_string() } else { format!("matrix {}", NAMES[e - COUNT].1) };
         if worst[e] > 1 { fail = true; }
         println!("config {config} {e:2} {name:22} worst {:3}  >1: {:6}  first bad frame {}", worst[e], over1[e],
             if first_bad[e] == usize::MAX { "-".into() } else { first_bad[e].to_string() });

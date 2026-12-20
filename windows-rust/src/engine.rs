@@ -6,6 +6,8 @@
 
 use crate::analyzer::{AudioAnalyzer, Frame, PACKET_SIZE};
 use crate::audio::{AudioInput, SAMPLE_RATE};
+use crate::chain::LightChain;
+use crate::drops;
 use crate::effects::{DirectEffects, PARTY};
 use crate::i18n::t;
 use crate::lights::{self, wled, ColorLight};
@@ -22,7 +24,7 @@ pub const SYNC_PORT: u16 = 11988;
 pub const REALTIME_PORT: u16 = 21324;
 const DNRGB_MAX_LEDS: usize = 489;
 const HOP: usize = SAMPLE_RATE as usize / 50; // 20 ms -> 50 packets/s
-const COLOR_PIXELS: usize = 30;
+const COLOR_PIXELS: usize = crate::chain::LAMP_PIXELS;
 
 /// What the window shows about the running sync.
 #[derive(Default)]
@@ -187,6 +189,7 @@ fn run_loop(targets: &[String], multicast: bool, demo: bool, run_id: u64) -> Res
 
     let mut rec = AudioInput::start(tu.mic_mode, demo);
     let mut an = AudioAnalyzer::new(SAMPLE_RATE);
+    let mut chain = LightChain::default();
     let mut buf = vec![0i16; HOP];
     let mut packet = [0u8; PACKET_SIZE];
     let mut errors = 0u64;
@@ -244,16 +247,33 @@ fn run_loop(targets: &[String], multicast: bool, demo: bool, run_id: u64) -> Res
 
         let mut items: Vec<Item> = Vec::new();
         let mut active = 0;
+        // joined lights: one effect across all of them, as if they were a single long strip
+        chain.begin();
+        for k in &tu.chain {
+            if tu.disabled.contains(k) {
+                continue;
+            }
+            for dv in devices.iter().filter(|d| &d.key == k && (tu.direct_mode || !d.is_wled)) {
+                chain.add(k, dv.leds);
+            }
+            if lamps.iter().any(|y| &y.key == k && y.link.is_open()) {
+                chain.add(k, COLOR_PIXELS);
+            }
+        }
+        chain.render(&frame, tu.hue as f64, &tu);
         for dv in devices.iter_mut() {
             if tu.disabled.contains(&dv.key) || (!tu.direct_mode && dv.is_wled) {
                 continue; // WLEDs in "WLED effects" mode get the sound sync packet below
             }
             active += 1;
-            dv.fx.update(&frame, &tu);
-            let effect = tu.effect_for(&dv.key);
-            match tu.matrix_width.get(&dv.key) {
-                Some(&w) if w > 0 && (w as usize) <= dv.leds => dv.fx.render_matrix(effect, dv.leds, w as usize, tu.hue as f64, &tu, &mut dv.pixels),
-                _ => dv.fx.render(effect, dv.leds, tu.hue as f64, &tu, &mut dv.pixels),
+            if !chain.fill(&dv.key, &mut dv.pixels, dv.leds) {
+                dv.fx.update(&frame, &tu);
+                let effect = tu.effect_for(&dv.key);
+                match tu.matrix_width.get(&dv.key) {
+                    Some(&w) if w > 0 && (w as usize) <= dv.leds => dv.fx.render_matrix(effect, dv.leds, w as usize, tu.hue as f64, &tu, &mut dv.pixels),
+                    _ => dv.fx.render(effect, dv.leds, tu.hue as f64, &tu, &mut dv.pixels),
+                }
+                dv.fx.apply_drop(&mut dv.pixels, dv.leds);
             }
             finish_frame(&mut dv.pixels, dv.leds, tu.flipped.contains(&dv.key), &dv.key, &tu);
             // skip frames that repeat the last one, but refresh every 500 ms so WLED stays in realtime mode
@@ -295,8 +315,11 @@ fn run_loop(targets: &[String], multicast: bool, demo: bool, run_id: u64) -> Res
                 lamp_note = Some(e);
             }
             active += 1;
-            y.fx.update(&frame, &tu);
-            y.fx.render(tu.effect_for(&y.key), COLOR_PIXELS, tu.hue as f64, &tu, &mut y.pixels);
+            if !chain.fill(&y.key, &mut y.pixels, COLOR_PIXELS) {
+                y.fx.update(&frame, &tu);
+                y.fx.render(tu.effect_for(&y.key), COLOR_PIXELS, tu.hue as f64, &tu, &mut y.pixels);
+                y.fx.apply_drop(&mut y.pixels, COLOR_PIXELS);
+            }
             finish_frame(&mut y.pixels, COLOR_PIXELS, false, &y.key, &tu);
             items.push(Item::Color(i, Some(average_color(&y.pixels, COLOR_PIXELS))));
         }
@@ -310,6 +333,13 @@ fn run_loop(targets: &[String], multicast: bool, demo: bool, run_id: u64) -> Res
             };
             if frame.bpm_confident {
                 info += &format!(" · {:.0} BPM", frame.bpm);
+            }
+            if tu.direct_mode && tu.drop_effects {
+                if frame.drop_state == drops::DROP || frame.drop_recent {
+                    info += " · DROP!";
+                } else if frame.drop_state == drops::BUILD {
+                    info += t(" · salita…", " · build-up…");
+                }
             }
             if let Some(e) = rec.error() {
                 info += &format!("\nAudio: {e}");
