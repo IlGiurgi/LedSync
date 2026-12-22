@@ -53,6 +53,14 @@ public final class DirectEffects {
             L.t("Caleidoscopio", "Kaleidoscope"),
             "BPM Sweep",
             L.t("Parole a tempo", "Words on the beat"),
+            L.t("Aurora boreale", "Northern lights"),
+            L.t("Palline rimbalzanti", "Bouncing balls"),
+            L.t("Psichedelico", "Psychedelic"),
+            L.t("Fulmini", "Lightning"),
+            L.t("Coriandoli", "Confetti"),
+            L.t("Onde del mare", "Ocean waves"),
+            L.t("Elica DNA", "DNA helix"),
+            "Tunnel",
     };
     public static final String[] DESCRIPTIONS = {
             L.t("Tutta la luce batte con la cassa", "All lights hit with the kick"),
@@ -92,6 +100,14 @@ public final class DirectEffects {
             L.t("Colori che girano e cambiano verso", "Colours spinning and turning around"),
             L.t("Luce che attraversa tutto a tempo", "Light sweeping across in time"),
             L.t("Le parole dell'orologio a ritmo", "The clock's words light up in time"),
+            L.t("Tende di luce che ondeggiano piano", "Curtains of light swaying slowly"),
+            L.t("Palline lanciate in alto dai bassi", "Balls kicked up by the bass"),
+            L.t("Colori liquidi che si mescolano", "Liquid colours blending"),
+            L.t("Saette sui colpi più forti", "Bolts on the hardest hits"),
+            L.t("Puntini colorati a ogni colpo", "Colour dots on every hit"),
+            L.t("Onde calme, schiuma sui bassi", "Calm waves, foam on the bass"),
+            L.t("Due fili che girano a tempo", "Two strands twisting in time"),
+            L.t("Anelli che corrono fuori a tempo", "Rings rushing outwards in time"),
     };
 
     /** Effects shown on the main screen; all the others are under "Altri effetti". */
@@ -99,20 +115,23 @@ public final class DirectEffects {
     /** Groups for the "Altri effetti" screen. */
     public static final String[] CATEGORY_NAMES = {L.t("Bassi e ritmo", "Bass and rhythm"), L.t("Classici LedFx", "LedFx classics"), L.t("Frequenze", "Frequencies"), L.t("Atmosfera", "Ambience")};
     public static final int[][] CATEGORIES = {
-            {0, 26, 27, 35, 36, 33, 15, 8, 21, 22, 7, 24},
+            {0, 26, 27, 35, 44, 38, 40, 41, 36, 33, 15, 8, 21, 22, 7, 24},
             {1, 2, 3, 5, 6, 10, 20},
             {4, 13, 14, 12, 11},
-            {28, 29, 30, 34, 31, 32, 9, 16, 17, 18, 19, 25},
+            {37, 39, 42, 43, 28, 29, 30, 34, 31, 32, 9, 16, 17, 18, 19, 25},
     };
     public static final int PULSE = 0, ENERGY = 1, SCROLL = 2, WAVELENGTH = 3, BANDS = 4, POWER = 5,
             RAIN = 6, MAGNITUDE = 7, STROBE = 8, MELT = 9, PITCH = 10, VU = 11, SPECTRUM = 12,
             EQUALIZER = 13, BLOCKS = 14, BLADE = 15, ENERGY2 = 16, FIRE = 17, LAVA = 18, MARCHING = 19,
             WATER = 20, REAL_STROBE = 21, BAR = 22, SCAN = 23, HIERARCHY = 24, CRAWLER = 25,
             BPM_FLASH = 26, BPM_CHASE = 27, FIREWORKS = 28, METEOR = 29, RIPPLE = 30, TWINKLE = 31,
-            BREATHE = 32, HEARTBEAT = 33, KALEIDO = 34, BPM_SWEEP = 35, WORDS = 36;
+            BREATHE = 32, HEARTBEAT = 33, KALEIDO = 34, BPM_SWEEP = 35, WORDS = 36,
+            AURORA = 37, BALLS = 38, PLASMA = 39, LIGHTNING = 40, CONFETTI = 41, OCEAN = 42, DNA = 43, TUNNEL = 44;
 
     public static final String[] GRADIENT_NAMES = {
             L.t("RGB classico", "Classic RGB"), L.t("Arcobaleno", "Rainbow"), "Dancefloor", "Plasma", L.t("Oceano", "Ocean"), L.t("Tramonto", "Sunset"), L.t("Fuoco", "Fire"), L.t("Foresta", "Forest"), "Aurora",
+            "Neon", "Cyberpunk", "Vaporwave", L.t("Galassia", "Galaxy"), L.t("Ghiaccio", "Ice"), L.t("Tropicale", "Tropical"),
+            L.t("Pastello", "Pastel"), L.t("Ciliegio", "Cherry blossom"), L.t("Natale", "Christmas"), L.t("Italia", "Italy"),
     };
     static final int[][] GRADIENTS = {
             {0xFF0000, 0x00FF00, 0x0000FF},
@@ -124,6 +143,17 @@ public final class DirectEffects {
             {0xFF0000, 0xFF6000, 0xFFD000},
             {0x00FF40, 0xA0FF00, 0xFFFF00},
             {0x00FF80, 0x0080FF, 0x8000FF},
+            {0xFF00FF, 0x8000FF, 0x00FFFF},
+            {0xFF0080, 0xFFE000, 0x00F0FF},
+            {0xFF71CE, 0xB967FF, 0x01CDFE, 0x05FFA1},
+            {0x2000A0, 0x8000FF, 0xFF0080, 0xFF90D0},
+            {0xFFFFFF, 0x80E0FF, 0x0080FF, 0x0020A0},
+            {0xFF6000, 0xFF0060, 0x00E0C0},
+            {0xFF8080, 0xFFE080, 0x80FFA0, 0x80C0FF, 0xD080FF},
+            {0xFF3080, 0xFFB0D8, 0xFF60A0},
+            // repeated stops keep the colours apart: red to green would otherwise pass through brown
+            {0xFF0000, 0xFF0000, 0x00FF20, 0x00FF20, 0xFFB000, 0xFFB000},
+            {0x00C040, 0x00C040, 0xE0E0E0, 0xE0E0E0, 0xFF0000, 0xFF0000},
     };
 
     private static final int MEL_BINS = 32;
@@ -373,12 +403,12 @@ public final class DirectEffects {
     /** Renders {@code n} pixels as RGB bytes into {@code out} (length >= 3n). */
     /** Effects used by the automatic change: the ones that follow the music best. */
     public static final int[] PARTY = {PULSE, ENERGY, POWER, SCROLL, FIRE, RAIN, ENERGY2, BLADE, EQUALIZER, BANDS, MAGNITUDE, MARCHING, BAR, SCAN, LAVA, BPM_FLASH, BPM_CHASE,
-            FIREWORKS, METEOR, RIPPLE, HEARTBEAT, KALEIDO, BPM_SWEEP};
+            FIREWORKS, METEOR, RIPPLE, HEARTBEAT, KALEIDO, BPM_SWEEP, BALLS, PLASMA, LIGHTNING, CONFETTI, DNA, TUNNEL};
 
     static boolean mirrors(int effect) {
         return Tuning.mirror && effect != PULSE && effect != STROBE && effect != SPECTRUM
                 && effect != HIERARCHY && effect != EQUALIZER && effect != BLOCKS
-                && effect != HEARTBEAT && effect != BREATHE && effect != KALEIDO && effect != WORDS;
+                && effect != HEARTBEAT && effect != BREATHE && effect != KALEIDO && effect != WORDS && effect != TUNNEL;
     }
 
     // ---------------------------------------------------------------- LED matrix (e.g. a word clock)
@@ -471,7 +501,8 @@ public final class DirectEffects {
 
     /** Effects that have their own 2D version on a grid instead of rings from the centre. */
     public static final int[] NATIVE_2D = {METEOR, FIREWORKS, RAIN, FIRE, TWINKLE, RIPPLE, WATER, LAVA, KALEIDO,
-            HEARTBEAT, BPM_SWEEP, VU, SCROLL, WORDS, EQUALIZER, BANDS, SPECTRUM};
+            HEARTBEAT, BPM_SWEEP, VU, SCROLL, WORDS, EQUALIZER, BANDS, SPECTRUM,
+            AURORA, BALLS, PLASMA, LIGHTNING, CONFETTI, OCEAN, DNA, TUNNEL};
 
     public static boolean nativeOnMatrix(int effect) {
         for (int e : NATIVE_2D) if (e == effect) return true;
@@ -494,10 +525,8 @@ public final class DirectEffects {
     private final double[] blobX = new double[4], blobY = new double[4], blobVX = new double[4], blobVY = new double[4];
     private double blobSize;
 
-    private boolean renderNative2D(int effect, int n, int w, int h, byte[] out) {
-        if (!nativeOnMatrix(effect) || effect == EQUALIZER || effect == BANDS || effect == SPECTRUM) return false;
-        frame++;
-        rollOffset = (rollOffset + Tuning.roll * 0.002) % 1.0;
+    /** Sizes the grid buffers for a w x h picture; everything is reset when the size or the effect changes. */
+    private void setupGrid(int w, int h, int effect) {
         if (w != gridW || h != gridH || effect != gridEffect) {
             gridW = w;
             gridH = h;
@@ -510,6 +539,7 @@ public final class DirectEffects {
             wave2A = new double[w * h];
             wave2B = new double[w * h];
             qCount = 0;
+            ballsReady = false;
             java.util.Arrays.fill(ring2Amp, 0);
             for (int b = 0; b < blobX.length; b++) {
                 blobX[b] = rnd.nextDouble() * (w - 1);
@@ -519,6 +549,13 @@ public final class DirectEffects {
                 blobVY[b] = Math.sin(a);
             }
         }
+    }
+
+    private boolean renderNative2D(int effect, int n, int w, int h, byte[] out) {
+        if (!nativeOnMatrix(effect) || effect == EQUALIZER || effect == BANDS || effect == SPECTRUM) return false;
+        frame++;
+        rollOffset = (rollOffset + Tuning.roll * 0.002) % 1.0;
+        setupGrid(w, h, effect);
         java.util.Arrays.fill(pix, 0);
         switch (effect) {
             case METEOR: comets2D(); break;
@@ -534,7 +571,7 @@ public final class DirectEffects {
             case BPM_SWEEP: sweep2D(); break;
             case VU: vu2D(); break;
             case SCROLL: spectrogram2D(); break;
-            default: break;
+            default: drawAnyGrid(effect); break;
         }
         int dots = effect == WORDS ? wordsBeat(pix, w, w * h) : -1;
         long r = 0, g = 0, b = 0;
@@ -562,6 +599,329 @@ public final class DirectEffects {
             }
         }
         return true;
+    }
+
+    // ---------------------------------------------------------------- effects drawn once for strips and grids
+
+    /**
+     * The newer effects are written once, on a w x h grid: on a strip they run on a grid one row high
+     * ({@link #strip2D}), on a matrix they use its real shape.
+     */
+    private void drawAnyGrid(int effect) {
+        switch (effect) {
+            case AURORA: aurora2D(); break;
+            case BALLS: balls2D(); break;
+            case PLASMA: plasma2D(); break;
+            case LIGHTNING: lightning2D(); break;
+            case CONFETTI: confetti2D(); break;
+            case OCEAN: ocean2D(); break;
+            case DNA: dna2D(); break;
+            case TUNNEL: tunnel2D(); break;
+            default: break;
+        }
+    }
+
+    /** Runs a grid effect on a strip of {@code len} pixels (a grid one row high) into {@link #work}. */
+    private void strip2D(int effect, int len) {
+        setupGrid(len, 1, effect);
+        java.util.Arrays.fill(pix, 0);
+        drawAnyGrid(effect);
+        System.arraycopy(pix, 0, work, 0, len * 3);
+    }
+
+    /** Grid positions in 0..span along the longer side, so shapes keep their proportions on any grid. */
+    private double gridUnit() {
+        return 1.0 / Math.max(1, Math.max(gridW, gridH) - 1);
+    }
+
+    private static int[] mixWhite(int[] c, double k) {
+        k = Math.max(0, Math.min(1, k));
+        return new int[]{(int) (c[0] + (255 - c[0]) * k), (int) (c[1] + (255 - c[1]) * k), (int) (c[2] + (255 - c[2]) * k)};
+    }
+
+    private double auroraT, auroraLvl;
+
+    /** Northern lights: soft curtains of colour that sway and fold slowly; they hang lower and brighter on loud parts, and shimmer on the highs. */
+    private void aurora2D() {
+        int w = gridW, h = gridH;
+        auroraT += 0.004 + 0.02 * mid;
+        auroraLvl += (Math.max(vol, bass * 0.8) - auroraLvl) * 0.04;   // follows the song slowly: no flashing
+        double pres = Math.min(1, presence() * 1.8);
+        // a long strip gets more folds than an 11-column clock
+        double span = h == 1 ? Math.max(1.5, w / 40.0) : 1.0;
+        double unit = w > 1 ? span / (w - 1) : 0;
+        for (int x = 0; x < w; x++) {
+            double u = x * unit;
+            double c1 = sin01(u * 1.3 + auroraT * 0.7), c2 = sin01(u * 2.9 - auroraT * 1.1 + 0.3), c3 = sin01(u * 0.6 + auroraT * 0.4 + 0.7);
+            double curtain = Math.min(1.4, Math.pow(c1 * 0.5 + c2 * 0.3 + c3 * 0.2, 2.2) * 1.8);   // narrow bright folds
+            int[] col = gradient(u * 0.35 + auroraT * 0.05 + c2 * 0.15);
+            double bottom = (h - 1) * Math.min(1, 0.45 + 0.3 * c3 + 0.25 * bass);   // where the curtain ends
+            for (int y = 0; y < h; y++) {
+                double fall;   // brightest at the lower edge of the curtain, like a real aurora
+                if (h == 1) fall = 1;
+                else if (y <= bottom) fall = 0.3 + 0.7 * y / Math.max(1, bottom);
+                else fall = Math.max(0, 1 - (y - bottom) / 1.5);
+                double shimmer = 1 + high * 0.6 * (rnd.nextDouble() - 0.5);
+                double v = pres * (0.06 + Math.min(1, curtain * fall * shimmer * (0.7 + 0.9 * auroraLvl)));
+                set2(pix, x, y, col, Math.min(1, v));
+            }
+        }
+    }
+
+    private static final int BALLS_MAX = 5;
+    private final double[] ballY = new double[BALLS_MAX], ballV = new double[BALLS_MAX], ballX = new double[BALLS_MAX], ballVX = new double[BALLS_MAX];
+    private boolean ballsReady;
+
+    /** Bouncing balls: every beat kicks the lowest ball up, as high as the bass is strong; they fall back and bounce. Up is along the strip, or up the grid. */
+    private void balls2D() {
+        int w = gridW, h = gridH;
+        boolean strip = h == 1;
+        int count = strip ? (w >= 60 ? 5 : 3) : Math.max(2, Math.min(BALLS_MAX, w / 3));
+        if (!ballsReady) {
+            for (int b = 0; b < BALLS_MAX; b++) {
+                ballY[b] = 0;
+                ballV[b] = 0;
+                ballX[b] = (b + 0.5) / count * (w - 1);
+                ballVX[b] = (rnd.nextDouble() - 0.5) * 0.08;
+            }
+            ballsReady = true;
+        }
+        double g = 0.003;   // heights per frame squared: a jump to the top lasts about a second
+        boolean step = bpmSure ? bpmTick : beat;
+        if (step && !silent) {
+            int low = 0;
+            for (int b = 1; b < count; b++) if (ballY[b] + ballV[b] * 8 < ballY[low] + ballV[low] * 8) low = b;
+            ballV[low] = Math.max(ballV[low], Math.sqrt(2 * g * (0.35 + 0.65 * bass)));
+        } else if (onset && !silent && mid > 0.5) {
+            int b = rnd.nextInt(count);   // a little hop on the snares
+            ballV[b] = Math.max(ballV[b], Math.sqrt(2 * g * 0.2));
+        }
+        for (int b = 0; b < count; b++) {
+            ballV[b] -= g;
+            ballY[b] += ballV[b];
+            if (ballY[b] < 0) {
+                ballY[b] = 0;
+                ballV[b] = -ballV[b] * 0.55;
+                if (ballV[b] < 0.012) ballV[b] = 0;
+            }
+            if (ballY[b] > 1) { ballY[b] = 1; ballV[b] = -Math.abs(ballV[b]) * 0.5; }
+            if (!strip) {
+                ballX[b] += ballVX[b];
+                if (ballX[b] < 0 || ballX[b] > w - 1) { ballVX[b] = -ballVX[b]; ballX[b] = Math.max(0, Math.min(w - 1, ballX[b])); }
+            }
+        }
+        fadeCanvas(strip ? 0.7 : 0.62);
+        double v = Math.min(1, presence() * 3);
+        for (int b = 0; b < count; b++) {
+            int c = pack(gradient((double) b / count));
+            if (strip) {
+                dot2(canvas, ballY[b] * (w - 1), 0, c, v);
+                if (w >= 60) {   // a bit wider on long strips, so a ball is more than one LED
+                    dot2(canvas, ballY[b] * (w - 1) - 1, 0, c, v * 0.5);
+                    dot2(canvas, ballY[b] * (w - 1) + 1, 0, c, v * 0.5);
+                }
+            } else {
+                double by = (1 - ballY[b]) * (h - 1);
+                dot2(canvas, ballX[b], by, c, v * 1.4);
+                // a soft halo, so a ball reads as a ball on a small grid
+                dot2(canvas, ballX[b] - 1, by, c, v * 0.25);
+                dot2(canvas, ballX[b] + 1, by, c, v * 0.25);
+                dot2(canvas, ballX[b], by - 1, c, v * 0.25);
+                dot2(canvas, ballX[b], by + 1, c, v * 0.25);
+            }
+        }
+        canvasToPix();
+    }
+
+    private double plasmaT;
+
+    /** Psychedelic: the classic "plasma", liquid colours that blend and flow; faster with the mids, a jolt on every bass hit. */
+    private void plasma2D() {
+        int w = gridW, h = gridH;
+        plasmaT += 0.01 + 0.05 * mid + (beat ? 0.08 * bass : 0);
+        double pres = Math.min(1, presence() * 1.8);
+        double span = h == 1 ? Math.max(2, w / 30.0) : 2.2;
+        double unit = gridUnit() * span;
+        double cx = (w - 1) * unit / 2 + 0.4 * Math.sin(plasmaT * 0.3), cy = (h - 1) * unit / 2 + 0.4 * Math.cos(plasmaT * 0.23);
+        double t = plasmaT;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                double u = x * unit, q = y * unit;
+                double p = Math.sin(u * 3.0 + t) + Math.sin(q * 2.3 - t * 1.3) + Math.sin((u + q) * 2.0 + t * 0.7)
+                        + Math.sin(Math.hypot(u - cx, q - cy) * 4.0 - t * 1.7);
+                double f = (p + 4) / 8;   // 0..1
+                int[] c = gradient(f + t * 0.03);
+                set2(pix, x, y, c, pres * (0.45 + 0.55 * Math.max(bass, vol * 0.7)) * (0.5 + 0.5 * sin01(f * 3)));
+            }
+        }
+    }
+
+    private int boltAge = 1000;
+    private final int[] boltPath = new int[256], branchPath = new int[256];
+    private int branchFrom = -1, branchTo = -1;
+    private float[] boltJag = new float[0];
+    private int boltStart, boltEnd, boltTint;
+
+    /** Lightning: the hardest hits strike a jagged white bolt that flickers twice, like a real one, and light up the stormy sky. */
+    private void lightning2D() {
+        int w = gridW, h = gridH;
+        boolean strike = beat && !silent && boltAge > 6 && (bass > 0.55 || rnd.nextDouble() < 0.3);
+        if (strike) {
+            boltAge = 0;
+            boltTint = pack(gradient(rnd.nextDouble()));
+            if (h == 1) {
+                if (boltJag.length != w) boltJag = new float[w];
+                int len = Math.max(2, (int) (w * (0.15 + 0.35 * bass)));
+                boltStart = rnd.nextInt(Math.max(1, w - len + 1));
+                boltEnd = Math.min(w, boltStart + len);
+                for (int x = boltStart; x < boltEnd; x++) boltJag[x] = (float) (0.35 + 0.65 * rnd.nextDouble());
+            } else {
+                int x = 1 + rnd.nextInt(Math.max(1, w - 2));
+                for (int y = 0; y < h && y < boltPath.length; y++) {
+                    boltPath[y] = x;
+                    x = Math.max(0, Math.min(w - 1, x + rnd.nextInt(3) - 1));
+                }
+                branchFrom = -1;
+                if (h >= 5 && rnd.nextDouble() < 0.7) {   // a side branch from the upper half
+                    branchFrom = h / 4 + rnd.nextInt(Math.max(1, h / 4));
+                    branchTo = Math.min(h - 1, branchFrom + 2 + rnd.nextInt(Math.max(1, h / 2)));
+                    int dir = rnd.nextBoolean() ? 1 : -1, bx = boltPath[branchFrom];
+                    for (int y = branchFrom; y <= branchTo; y++) {
+                        bx = Math.max(0, Math.min(w - 1, bx + (rnd.nextDouble() < 0.75 ? dir : 0)));
+                        branchPath[y] = bx;
+                    }
+                }
+            }
+        }
+        // on, off for a moment, on again a little weaker, then it fades
+        double lvl = boltAge <= 2 ? 1 : boltAge == 3 ? 0.12 : boltAge <= 5 ? 0.8 : 0.8 * Math.pow(0.65, boltAge - 5);
+        if (boltAge < 1000) boltAge++;
+        double pres = Math.min(1, presence() * 2.5);
+        double sky = 0.035 * pres + 0.1 * lvl;
+        animTime += 0.004;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                set2(pix, x, y, gradient(0.6 + 0.15 * sin01(x * 0.05 + y * 0.1 + animTime)), sky);
+        if (lvl < 0.02) return;
+        int core = pack(mixWhite(new int[]{(boltTint >> 16) & 255, (boltTint >> 8) & 255, boltTint & 255}, 0.65));
+        if (h == 1) {
+            for (int x = boltStart; x < boltEnd && x < w; x++) {
+                double edge = Math.min(1, Math.min(x - boltStart + 1, boltEnd - x) / 3.0);   // soft ends
+                add2(pix, x, 0, core, lvl * boltJag[x] * edge);
+            }
+        } else {
+            for (int y = 0; y < h && y < boltPath.length; y++) {
+                add2(pix, boltPath[y], y, core, lvl);
+                add2(pix, boltPath[y] - 1, y, boltTint, lvl * 0.25);
+                add2(pix, boltPath[y] + 1, y, boltTint, lvl * 0.25);
+            }
+            if (branchFrom >= 0)
+                for (int y = branchFrom; y <= branchTo && y < h; y++) add2(pix, branchPath[y], y, core, lvl * 0.6);
+        }
+    }
+
+    /** Confetti: every hit scatters dots of colour all over the light, more on stronger bass; they fade out quickly. */
+    private void confetti2D() {
+        int cells = gridW * gridH;
+        fadeCanvas(0.92);
+        double rate = (beat ? 0.05 + 0.1 * bass : 0) + (onset ? 0.03 : 0) + high * high * 0.012 + 0.002 * vol;
+        int births = silent ? 0 : Math.min(cells / 2 + 1, (int) Math.floor(rate * cells + rnd.nextDouble()));
+        for (int k = 0; k < births; k++) {
+            int at = rnd.nextInt(cells);
+            int[] c = gradient(rnd.nextDouble());
+            double v = 0.7 + 0.3 * rnd.nextDouble();
+            canvas[at * 3] = (float) (c[0] * v);
+            canvas[at * 3 + 1] = (float) (c[1] * v);
+            canvas[at * 3 + 2] = (float) (c[2] * v);
+        }
+        canvasToPix();
+    }
+
+    private double oceanT;
+
+    /** Ocean waves: calm waves of colour roll across, crossing each other; the crests turn to white foam on the bass. */
+    private void ocean2D() {
+        int w = gridW, h = gridH;
+        oceanT += 0.006 + 0.012 * mid + 0.01 * bass;
+        double pres = Math.min(1, presence() * 1.8);
+        double unit = gridUnit() * (h == 1 ? Math.max(2, w / 25.0) : 2.0);
+        double foamAt = 0.55 - 0.3 * bass;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                double u = x * unit, q = y * unit;
+                double a = Math.sin(u * 2.1 + q * 0.9 - oceanT);
+                double b = Math.sin(u * 3.7 - q * 1.6 + oceanT * 1.4 + 1.3);
+                double c = Math.sin(u * 1.1 + q * 2.4 - oceanT * 0.6 + 2.1);
+                double s = a * 0.5 + b * 0.3 + c * 0.2;   // -1..1
+                double lift = s * 0.5 + 0.5;
+                int[] col = gradient(0.15 + 0.35 * lift + oceanT * 0.01);
+                double foam = Math.max(0, Math.min(1, (s - foamAt) / 0.45));
+                set2(pix, x, y, mixWhite(col, foam * 0.7), pres * (0.3 + 0.45 * lift + 0.25 * foam));
+            }
+        }
+    }
+
+    private double dnaT, dnaPulse;
+
+    /** DNA helix: two strands of different colours twist around each other, half a turn per beat; each beat makes them glow. */
+    private void dna2D() {
+        int w = gridW, h = gridH;
+        dnaT += bpmSure ? 0.5 / Math.max(10, beatInterval) : 0.015 + 0.03 * mid;
+        boolean step = bpmSure ? bpmTick : beat;
+        dnaPulse = step && !silent ? 1 : dnaPulse * 0.9;
+        double pres = Math.min(1, presence() * 2);
+        double glow = pres * (0.65 + 0.35 * dnaPulse);
+        int[] ca = gradient(0), cb = gradient(0.5);
+        if (h == 1) {
+            double turns = Math.max(2, w / 25.0);   // twists along the strip
+            for (int x = 0; x < w; x++) {
+                double ph = 2 * Math.PI * (x * turns / Math.max(1, w - 1) - dnaT);
+                double s = Math.sin(ph);
+                double va = Math.pow(Math.max(0, s), 0.7), vb = Math.pow(Math.max(0, -s), 0.7);
+                double rung = Math.abs(s) < 0.25 ? 0.25 : 0;   // where the strands cross, a faint rung of both
+                for (int ch = 0; ch < 3; ch++)
+                    pix[x * 3 + ch] = (float) Math.min(255, (ca[ch] * (va + rung) + cb[ch] * (vb + rung)) * glow);
+            }
+            return;
+        }
+        double cy = (h - 1) / 2.0, amp = (h - 1) / 2.0 * 0.85;
+        double turns = Math.max(1, w / 11.0);
+        for (int x = 0; x < w; x++) {
+            double ph = 2 * Math.PI * (x * turns / Math.max(1, w) - dnaT);
+            double ya = cy + amp * Math.sin(ph), yb = cy - amp * Math.sin(ph);
+            double front = Math.cos(ph);   // > 0: strand A is in front
+            double da = 0.55 + 0.45 * front, db = 0.55 - 0.45 * front;
+            for (int y = 0; y < h; y++) {
+                double a = Math.max(0, 1 - Math.abs(y - ya) / 1.3) * da, b = Math.max(0, 1 - Math.abs(y - yb) / 1.3) * db;
+                boolean between = x % 2 == 0 && y > Math.min(ya, yb) + 0.5 && y < Math.max(ya, yb) - 0.5;
+                double r = between ? 0.12 : 0;
+                for (int ch = 0; ch < 3; ch++)
+                    pix[(y * w + x) * 3 + ch] = (float) Math.min(255, (ca[ch] * (a + r) + cb[ch] * (b + r)) * glow);
+            }
+        }
+    }
+
+    private double tunnelPos, tunnelPulse;
+
+    /** Tunnel: rings rush outwards from the centre, one per beat, as if flying through a tunnel. On a grid they are squares, not circles. */
+    private void tunnel2D() {
+        int w = gridW, h = gridH;
+        double cx = (w - 1) / 2.0, cy = (h - 1) / 2.0;
+        double rings = h == 1 ? Math.max(3, w / 24.0) : 3;
+        tunnelPos += bpmSure ? 1.0 / Math.max(10, beatInterval) : 0.02 + 0.04 * bass;
+        boolean step = bpmSure ? bpmTick : beat;
+        tunnelPulse = step && !silent ? 1 : tunnelPulse * 0.88;
+        double pres = Math.min(1, presence() * 2);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                double dx = cx > 0 ? Math.abs(x - cx) / cx : 0, dy = cy > 0 ? Math.abs(y - cy) / cy : 0;
+                double d = Math.max(dx, dy);
+                double t = d * rings - tunnelPos;
+                double band = Math.pow(sin01(t), 3);
+                int[] c = gradient(Math.floor(t) / 6.0);
+                set2(pix, x, y, c, pres * (0.06 + 0.94 * band) * (0.6 + 0.4 * tunnelPulse * (1 - d * 0.5)));
+            }
+        }
     }
 
     // ---------------------------------------------------------------- word clock: only the time, everything on the drop
@@ -1289,11 +1649,13 @@ public final class DirectEffects {
             case KALEIDO: kaleido(len); break;
             case BPM_SWEEP: bpmSweep(len); break;
             case WORDS: wordsBeat(work, len, len); break;
+            case AURORA: case BALLS: case PLASMA: case LIGHTNING: case CONFETTI: case OCEAN: case DNA: case TUNNEL:
+                strip2D(effect, len); break;
             default: pulse(len, hue); break;
         }
 
         if (Tuning.blur > 0 && effect != PULSE && effect != STROBE && effect != HIERARCHY && effect != REAL_STROBE
-                && effect != HEARTBEAT && effect != BREATHE && effect != WORDS)
+                && effect != HEARTBEAT && effect != BREATHE && effect != WORDS && effect != LIGHTNING && effect != CONFETTI)
             blur(work, len, Tuning.blur);
 
         for (int i = 0; i < n; i++) {
