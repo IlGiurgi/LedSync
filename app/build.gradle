@@ -10,8 +10,8 @@ android {
         applicationId 'com.ledsync.phone'
         minSdk 29
         targetSdk 34
-        versionCode 45
-        versionName '1.32-prova5'
+        versionCode 46
+        versionName '1.32'
     }
 
     // optional: put storeFile/storePassword/keyAlias/keyPassword in keystore.properties (never commit it)

@@ -34,11 +34,12 @@ di luci via Wi-Fi. **Niente microfono sulle luci, niente PC, niente server LedFx
 
 | | |
 |---|---|
-| 🎵 **36 effetti** | Pulsazione bassi, Energy, Scroll, Fuoco, Fuochi d'artificio, Meteore, Caleidoscopio, effetti BPM e altri, con anteprime animate. Molti sono adattati da [LedFx](https://github.com/LedFx/LedFx). Nel silenzio le luci si spengono, sui bassi colpiscono forte. |
+| 🎵 **45 effetti** | Pulsazione bassi, Energy, Scroll, Fuoco, Fuochi d'artificio, Meteore, Aurora boreale, Fulmini, Tunnel, effetti BPM e altri, con anteprime animate. Molti sono adattati da [LedFx](https://github.com/LedFx/LedFx). Nel silenzio le luci si spengono, sui bassi colpiscono forte. |
 | 🥁 **Rilevamento del tempo** | BPM mostrati mentre suona, effetti agganciati al battito, colori che cambiano a ogni battito. |
-| 💡 **Tante luci insieme** | Ogni luce ha il suo numero di LED, effetto, luminosità, direzione e nome. |
+| 💡 **Tante luci insieme** | Ogni luce ha il suo numero di LED, effetto, luminosità, direzione e nome, oppure più luci unite in un'unica striscia. |
+| 💥 **Drop** | Nella salita le luci si calmano, sul drop colpiscono con un lampo bianco. |
 | 🔠 **Griglie e orologi a parole** | Veri effetti 2D: comete, fuochi d'artificio, pioggia, fuoco, cielo stellato, onde, acqua, lava lamp, caleidoscopio, un cuore che batte, parole che si accendono a tempo (orologio a parole italiano), scansione, VU meter, spettrogramma che scorre e colonne dell'equalizzatore. Gli altri sono disegnati a cerchi dal centro. |
-| 🎨 **Colori** | 9 gradienti, luminosità, specchio, sfocatura, rotazione colori, preferiti. |
+| 🎨 **Colori** | 19 palette, luminosità, specchio, sfocatura, rotazione colori, preferiti. |
 | 🔁 **Senza mani** | Cambio automatico dell'effetto, spegnimento dopo il silenzio, comandi nella notifica, riquadro nelle Impostazioni rapide. |
 | 🎤 **Modalità microfono** | Segue la musica di TV, PC o casse. |
 | 🩺 **Diagnostica** | Fotogrammi al secondo, pause, ping e pacchetti persi per ogni luce. |
@@ -57,6 +58,7 @@ di luci via Wi-Fi. **Niente microfono sulle luci, niente PC, niente server LedFx
 
 ## Per iniziare
 1. Scarica l'APK da [Releases](https://github.com/IlGiurgi/LedSync/releases) e installalo (Android 10 o superiore).
+   Per un PC Windows 10/11 scarica `LedSync-<versione>-windows-setup.exe` (o lo .zip portatile) dalla stessa pagina: segue l'audio del PC.
 2. Telefono e luci devono essere sulla stessa rete Wi-Fi.
 3. Premi **Cerca in rete**, oppure **Aggiungi IP** se una luce non viene trovata.
 4. Fai partire la musica e premi **Avvia**. Quando Android chiede cosa condividere, scegli **Schermo intero**: serve solo per l'audio, niente viene registrato o salvato.
@@ -87,6 +89,9 @@ segue il tempo, disegna l'effetto per ogni luce e lo invia:
 Java semplice, solo il framework Android (minSdk 29), nessuna libreria esterna.
 `tools/build-without-sdk.sh` compila senza Gradle né SDK dove il Maven di Google non è raggiungibile, e
 `tools/jvm-tests/` contiene i test desktop per l'analisi audio e gli effetti.
+
+La versione Windows è in `windows-rust/` (Rust, un solo LedSync.exe): `windows-rust/build.sh` la compila con il
+target `x86_64-pc-windows-gnu` e crea l'installer con NSIS.
 
 ## Contribuire
 Segnalazioni e idee sono benvenute nelle [Issues](https://github.com/IlGiurgi/LedSync/issues). Indica modello del telefono,

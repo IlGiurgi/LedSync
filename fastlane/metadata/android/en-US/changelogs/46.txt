@@ -1,0 +1,6 @@
+• New interface with side menu, calm home and mini player
+• 9 new effects (45) and 10 new palettes (19)
+• Drops: calm build-up, white flash on the drop
+• Join several lights into one strip
+• Measure the Bluetooth light delay automatically
+• Word clock: only the time, all lit on the drop

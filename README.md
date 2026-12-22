@@ -34,11 +34,12 @@ show to your lights over Wi-Fi. **No microphone on the lights, no PC, no LedFx s
 
 | | |
 |---|---|
-| 🎵 **36 effects** | Bass pulse, Energy, Scroll, Fire, Fireworks, Meteors, Kaleidoscope, BPM effects and more, with live previews. Many are adapted from [LedFx](https://github.com/LedFx/LedFx). The lights go dark in silence and hit hard on the bass. |
+| 🎵 **45 effects** | Bass pulse, Energy, Scroll, Fire, Fireworks, Meteors, Northern lights, Lightning, Tunnel, BPM effects and more, with live previews. Many are adapted from [LedFx](https://github.com/LedFx/LedFx). The lights go dark in silence and hit hard on the bass. |
 | 🥁 **Tempo detection** | BPM shown while running, effects locked to the beat, colours that change on every beat. |
-| 💡 **Many lights at once** | Each light gets its own LED count, effect, brightness, direction and name. |
+| 💡 **Many lights at once** | Each light gets its own LED count, effect, brightness, direction and name, or join several lights into one strip. |
+| 💥 **Drops** | The lights calm down in the build-up and hit with a white flash on the drop. |
 | 🔠 **Matrices and word clocks** | Real 2D effects: comets, fireworks, rain, fire, starry sky, ripples, water, lava lamp, kaleidoscope, a beating heart, words lighting up on the beat (Italian word clock), sweep, VU meter, scrolling spectrogram and equalizer columns. The rest are drawn as rings from the centre. |
-| 🎨 **Colours** | 9 gradients, brightness, mirror, blur, colour roll, favourites. |
+| 🎨 **Colours** | 19 palettes, brightness, mirror, blur, colour roll, favourites. |
 | 🔁 **Hands-free** | Automatic effect change, automatic stop after silence, notification controls, Quick Settings tile. |
 | 🎤 **Microphone mode** | Follow music from a TV, PC or speakers. |
 | 🩺 **Diagnostics** | Frame rate, pauses, ping and packet loss for every light. |
@@ -57,6 +58,7 @@ show to your lights over Wi-Fi. **No microphone on the lights, no PC, no LedFx s
 
 ## Getting started
 1. Download the APK from [Releases](https://github.com/IlGiurgi/LedSync/releases) and install it (Android 10 or newer).
+   For a Windows 10/11 PC, download `LedSync-<version>-windows-setup.exe` (or the portable .zip) from the same page: it follows the PC's own audio.
 2. Make sure the phone and the lights are on the same Wi-Fi network.
 3. Tap **Search network**, or **Add IP** if a light is not found.
 4. Play some music and tap **Start**. When Android asks what to share, choose **Entire screen**: it is only used for the audio, nothing is recorded or saved.
@@ -87,6 +89,9 @@ tempo, renders the effect for each light and sends it:
 Plain Java on the Android framework only (minSdk 29), no third-party libraries.
 `tools/build-without-sdk.sh` builds without Gradle or the SDK where Google's Maven is not reachable, and
 `tools/jvm-tests/` holds desktop tests for the audio analysis and the effects.
+
+The Windows version is in `windows-rust/` (Rust, one LedSync.exe): `windows-rust/build.sh` cross-builds it with
+the `x86_64-pc-windows-gnu` target and makes the installer with NSIS.
 
 ## Contributing
 Bug reports and ideas are welcome in [Issues](https://github.com/IlGiurgi/LedSync/issues). Please include your phone model,
