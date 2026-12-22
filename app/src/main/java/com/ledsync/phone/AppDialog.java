@@ -43,6 +43,7 @@ final class AppDialog {
     private DialogInterface.OnClickListener posClick, negClick, neuClick;
     private TextView messageView;
     private boolean built;
+    private LinearLayout card;
 
     AppDialog(Context ctx) {
         this.ctx = ctx;
@@ -85,6 +86,15 @@ final class AppDialog {
     AppDialog show() {
         create();
         dialog.show();
+        // pop in: a little smaller and transparent, settling into place
+        if (card != null) {
+            card.setAlpha(0f);
+            card.setScaleX(0.9f);
+            card.setScaleY(0.9f);
+            card.setTranslationY(dp(16));
+            card.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0).setDuration(320)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(1.2f)).start();
+        }
         Window w = dialog.getWindow();
         if (w != null) {
             int screen = ctx.getResources().getDisplayMetrics().widthPixels;
@@ -107,7 +117,7 @@ final class AppDialog {
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             w.setDimAmount(0.6f);
         }
-        LinearLayout card = new LinearLayout(ctx);
+        card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(20), dp(20), dp(20), dp(14));
         GradientDrawable bg = new GradientDrawable();
@@ -148,7 +158,8 @@ final class AppDialog {
                 GradientDrawable rb = new GradientDrawable();
                 rb.setColor(CARD_2);
                 rb.setCornerRadius(dp(14));
-                row.setBackground(rb);
+                row.setBackground(Motion.ripple(rb));
+                Motion.press(row);
                 row.setOnClickListener(v -> {
                     dialog.dismiss();
                     if (itemClick != null) itemClick.onClick(dialog, idx);
@@ -195,7 +206,8 @@ final class AppDialog {
                 : new GradientDrawable();
         if (!primary) d.setColor(CARD_2);
         d.setCornerRadius(dp(14));
-        b.setBackground(d);
+        b.setBackground(Motion.ripple(d));
+        Motion.press(b);
         b.setOnClickListener(v -> {
             dialog.dismiss();
             if (click != null) click.onClick(dialog, which);

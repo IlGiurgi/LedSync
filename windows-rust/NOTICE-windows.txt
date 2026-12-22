@@ -1,0 +1,7 @@
+LedSync for Windows - GPL-3.0-or-later (see LICENSE.txt).
+
+LedSync.exe is written in Rust and includes these libraries (all MIT or Apache-2.0 licensed):
+egui / eframe / egui_glow / winit (Emil Ernerfeldt and contributors), tray-icon and muda (Tauri),
+windows-rs (Microsoft), serde / serde_json, socket2, png, winreg, and their dependencies.
+egui's built-in fonts: Ubuntu Light (Ubuntu Font Licence), Hack (MIT), Noto Emoji (OFL-1.1),
+emoji-icon-font (OFL-1.1/MIT). On Windows the system font Segoe UI is used when present.

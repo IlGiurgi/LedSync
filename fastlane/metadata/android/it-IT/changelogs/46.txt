@@ -1,0 +1,6 @@
+• Nuova interfaccia con menu laterale, home essenziale e mini player
+• 9 nuovi effetti (45) e 10 nuove palette (19)
+• Drop: luci calme nella salita, lampo bianco sul drop
+• Più luci unite in un'unica striscia
+• Misura automatica del ritardo delle casse Bluetooth
+• Orologio a parole: solo l'ora, tutto acceso sul drop

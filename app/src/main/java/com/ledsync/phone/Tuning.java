@@ -49,6 +49,13 @@ public final class Tuning {
 
     /** The colours step forward on every beat. */
     public static volatile boolean beatColors = false;
+    /** Build-ups make the lights calmer and darker, drops flash white (see DropDetector). */
+    public static volatile boolean dropEffects = true;
+    /** Italian 11x10 word clock: effects only on the letters of the time, the whole clock on drops. */
+    public static volatile boolean clockTimeOnly = false;
+    /** Word clock on a drop or a comeback of the bass: nothing, the whole clock lit up, or the effect on the whole clock for 5 s. */
+    public static final int CLOCK_DROP_OFF = 0, CLOCK_DROP_SHOW = 1, CLOCK_DROP_EFFECT = 2;
+    public static volatile int clockDrop = CLOCK_DROP_SHOW;
     /** Stop by itself after this many minutes of silence; 0 = never. */
     public static volatile int autoOffMin = 0;
 
@@ -67,6 +74,9 @@ public final class Tuning {
 
     /** Grid width for LED matrices (e.g. 11 for the word clock); missing = a normal strip. */
     public static final java.util.Map<String, Integer> matrixWidth = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Lights joined into one long strip, in the order the effect travels through them; empty = not joined. */
+    public static final java.util.List<String> chain = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public static int effectFor(String ip) {
         Integer e = deviceEffect.get(ip);

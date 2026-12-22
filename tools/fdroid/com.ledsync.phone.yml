@@ -15,14 +15,14 @@ RepoType: git
 Repo: https://github.com/IlGiurgi/LedSync.git
 
 Builds:
-  - versionName: '1.29'
-    versionCode: 30
-    commit: v1.29
+  - versionName: '1.32'
+    versionCode: 46
+    commit: v1.32
     subdir: app
     gradle:
       - yes
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: '1.29'
-CurrentVersionCode: 30
+CurrentVersion: '1.32'
+CurrentVersionCode: 46
