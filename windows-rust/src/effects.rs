@@ -13,7 +13,7 @@ use crate::tuning::{Tuning, CLOCK_DROP_EFFECT, CLOCK_DROP_OFF, CLOCK_DROP_SHOW};
 use std::f64::consts::PI;
 
 /// (Italian, English) names and descriptions, in effect-number order.
-pub const NAMES: [(&str, &str); 37] = [
+pub const NAMES: [(&str, &str); 45] = [
     ("Pulsazione bassi", "Bass pulse"), ("Energy", "Energy"), ("Scroll", "Scroll"), ("Wavelength", "Wavelength"),
     ("Bands", "Bands"), ("Power", "Power"), ("Rain", "Rain"), ("Magnitude", "Magnitude"),
     ("Strobo sul battito", "Beat strobe"), ("Melt", "Melt"), ("Pitch Spectrum", "Pitch Spectrum"), ("VU meter", "VU meter"),
@@ -24,8 +24,10 @@ pub const NAMES: [(&str, &str); 37] = [
     ("Fuochi d'artificio", "Fireworks"), ("Meteore", "Meteors"), ("Onde sul battito", "Beat ripples"), ("Cielo stellato", "Starry sky"),
     ("Respiro", "Breathe"), ("Battito cardiaco", "Heartbeat"), ("Caleidoscopio", "Kaleidoscope"), ("BPM Sweep", "BPM Sweep"),
     ("Parole a tempo", "Words on the beat"),
+    ("Aurora boreale", "Northern lights"), ("Palline rimbalzanti", "Bouncing balls"), ("Psichedelico", "Psychedelic"), ("Fulmini", "Lightning"),
+    ("Coriandoli", "Confetti"), ("Onde del mare", "Ocean waves"), ("Elica DNA", "DNA helix"), ("Tunnel", "Tunnel"),
 ];
-pub const DESCRIPTIONS: [(&str, &str); 37] = [
+pub const DESCRIPTIONS: [(&str, &str); 45] = [
     ("Tutta la luce batte con la cassa", "All lights hit with the kick"),
     ("Barre di bassi, medi e alti", "Bars for lows, mids and highs"),
     ("Colori che scorrono via", "Colours flowing away"),
@@ -63,18 +65,26 @@ pub const DESCRIPTIONS: [(&str, &str); 37] = [
     ("Colori che girano e cambiano verso", "Colours spinning and turning around"),
     ("Luce che attraversa tutto a tempo", "Light sweeping across in time"),
     ("Le parole dell'orologio a ritmo", "The clock's words light up in time"),
+    ("Tende di luce che ondeggiano piano", "Curtains of light swaying slowly"),
+    ("Palline lanciate in alto dai bassi", "Balls kicked up by the bass"),
+    ("Colori liquidi che si mescolano", "Liquid colours blending"),
+    ("Saette sui colpi più forti", "Bolts on the hardest hits"),
+    ("Puntini colorati a ogni colpo", "Colour dots on every hit"),
+    ("Onde calme, schiuma sui bassi", "Calm waves, foam on the bass"),
+    ("Due fili che girano a tempo", "Two strands twisting in time"),
+    ("Anelli che corrono fuori a tempo", "Rings rushing outwards in time"),
 ];
-pub const COUNT: usize = 37;
+pub const COUNT: usize = 45;
 
 /// Effects shown first; all the others are under "Altri effetti".
 pub const MAIN_EFFECTS: [usize; 6] = [0, 1, 5, 2, 17, 6];
 pub const CATEGORY_NAMES: [(&str, &str); 4] =
     [("Bassi e ritmo", "Bass and rhythm"), ("Classici LedFx", "LedFx classics"), ("Frequenze", "Frequencies"), ("Atmosfera", "Ambience")];
 pub const CATEGORIES: [&[usize]; 4] = [
-    &[0, 26, 27, 35, 36, 33, 15, 8, 21, 22, 7, 24],
+    &[0, 26, 27, 35, 44, 38, 40, 41, 36, 33, 15, 8, 21, 22, 7, 24],
     &[1, 2, 3, 5, 6, 10, 20],
     &[4, 13, 14, 12, 11],
-    &[28, 29, 30, 34, 31, 32, 9, 16, 17, 18, 19, 25],
+    &[37, 39, 42, 43, 28, 29, 30, 34, 31, 32, 9, 16, 17, 18, 19, 25],
 ];
 
 pub const PULSE: usize = 0;
@@ -114,10 +124,18 @@ pub const HEARTBEAT: usize = 33;
 pub const KALEIDO: usize = 34;
 pub const BPM_SWEEP: usize = 35;
 pub const WORDS: usize = 36;
+pub const AURORA: usize = 37;
+pub const BALLS: usize = 38;
+pub const PLASMA: usize = 39;
+pub const LIGHTNING: usize = 40;
+pub const CONFETTI: usize = 41;
+pub const OCEAN: usize = 42;
+pub const DNA: usize = 43;
+pub const TUNNEL: usize = 44;
 
 /// Effects that have their own 2D version on a grid instead of rings from the centre.
-pub const NATIVE_2D: [usize; 17] = [METEOR, FIREWORKS, RAIN, FIRE, TWINKLE, RIPPLE, WATER, LAVA, KALEIDO, HEARTBEAT, BPM_SWEEP, VU, SCROLL,
-    WORDS, EQUALIZER, BANDS, SPECTRUM];
+pub const NATIVE_2D: [usize; 25] = [METEOR, FIREWORKS, RAIN, FIRE, TWINKLE, RIPPLE, WATER, LAVA, KALEIDO, HEARTBEAT, BPM_SWEEP, VU, SCROLL,
+    WORDS, EQUALIZER, BANDS, SPECTRUM, AURORA, BALLS, PLASMA, LIGHTNING, CONFETTI, OCEAN, DNA, TUNNEL];
 
 pub fn native_on_matrix(effect: usize) -> bool {
     NATIVE_2D.contains(&effect)
@@ -129,14 +147,16 @@ pub fn follows_beat_colors(effect: usize) -> bool {
 }
 
 /// Effects used by the automatic change: the ones that follow the music best.
-pub const PARTY: [usize; 23] = [PULSE, ENERGY, POWER, SCROLL, FIRE, RAIN, ENERGY2, BLADE, EQUALIZER, BANDS, MAGNITUDE, MARCHING, BAR, SCAN,
-    LAVA, BPM_FLASH, BPM_CHASE, FIREWORKS, METEOR, RIPPLE, HEARTBEAT, KALEIDO, BPM_SWEEP];
+pub const PARTY: [usize; 29] = [PULSE, ENERGY, POWER, SCROLL, FIRE, RAIN, ENERGY2, BLADE, EQUALIZER, BANDS, MAGNITUDE, MARCHING, BAR, SCAN,
+    LAVA, BPM_FLASH, BPM_CHASE, FIREWORKS, METEOR, RIPPLE, HEARTBEAT, KALEIDO, BPM_SWEEP, BALLS, PLASMA, LIGHTNING, CONFETTI, DNA, TUNNEL];
 
-pub const GRADIENT_NAMES: [(&str, &str); 9] = [
+pub const GRADIENT_NAMES: [(&str, &str); 19] = [
     ("RGB classico", "Classic RGB"), ("Arcobaleno", "Rainbow"), ("Dancefloor", "Dancefloor"), ("Plasma", "Plasma"), ("Oceano", "Ocean"),
     ("Tramonto", "Sunset"), ("Fuoco", "Fire"), ("Foresta", "Forest"), ("Aurora", "Aurora"),
+    ("Neon", "Neon"), ("Cyberpunk", "Cyberpunk"), ("Vaporwave", "Vaporwave"), ("Galassia", "Galaxy"), ("Ghiaccio", "Ice"),
+    ("Tropicale", "Tropical"), ("Pastello", "Pastel"), ("Ciliegio", "Cherry blossom"), ("Natale", "Christmas"), ("Italia", "Italy"),
 ];
-pub const GRADIENTS: [&[i32]; 9] = [
+pub const GRADIENTS: [&[i32]; 19] = [
     &[0xFF0000, 0x00FF00, 0x0000FF],
     &[0xFF0000, 0xFFFF00, 0x00FF00, 0x00FFFF, 0x0000FF, 0xFF00FF],
     &[0xFF0000, 0xFF0080, 0x0000FF],
@@ -146,6 +166,17 @@ pub const GRADIENTS: [&[i32]; 9] = [
     &[0xFF0000, 0xFF6000, 0xFFD000],
     &[0x00FF40, 0xA0FF00, 0xFFFF00],
     &[0x00FF80, 0x0080FF, 0x8000FF],
+    &[0xFF00FF, 0x8000FF, 0x00FFFF],
+    &[0xFF0080, 0xFFE000, 0x00F0FF],
+    &[0xFF71CE, 0xB967FF, 0x01CDFE, 0x05FFA1],
+    &[0x2000A0, 0x8000FF, 0xFF0080, 0xFF90D0],
+    &[0xFFFFFF, 0x80E0FF, 0x0080FF, 0x0020A0],
+    &[0xFF6000, 0xFF0060, 0x00E0C0],
+    &[0xFF8080, 0xFFE080, 0x80FFA0, 0x80C0FF, 0xD080FF],
+    &[0xFF3080, 0xFFB0D8, 0xFF60A0],
+    // repeated stops keep the colours apart: red to green would otherwise pass through brown
+    &[0xFF0000, 0xFF0000, 0x00FF20, 0x00FF20, 0xFFB000, 0xFFB000],
+    &[0x00C040, 0x00C040, 0xE0E0E0, 0xE0E0E0, 0xFF0000, 0xFF0000],
 ];
 
 const MEL_BINS: usize = 32;
@@ -158,6 +189,7 @@ const BAND_CENTER_HZ: [f64; 16] = [60., 105., 170., 255., 360., 490., 680., 950.
 const RADIAL: usize = 48;
 const MAX_P: usize = 160;
 const MAX_Q: usize = 128;
+const BALLS_MAX: usize = 5;
 const UNMASK_FRAMES: i32 = 250; // "effect on the whole clock": 5 s
 const UNMASK_FADE: i32 = 25; // half a second to open and close
 const SHOW_FULL: i32 = 110; // drop show on a word clock: ~2.2 s fully lit
@@ -292,6 +324,14 @@ pub struct DirectEffects {
     ring2_x: [f64; 8], ring2_y: [f64; 8], ring2_r: [f64; 8], ring2_amp: [f64; 8], ring2_col: [f64; 8], ring2_next: usize,
     blob_x: [f64; 4], blob_y: [f64; 4], blob_vx: [f64; 4], blob_vy: [f64; 4], blob_size: f64,
 
+    // effects drawn once for strips and grids
+    aurora_t: f64, aurora_lvl: f64,
+    ball_y: [f64; BALLS_MAX], ball_v: [f64; BALLS_MAX], ball_x: [f64; BALLS_MAX], ball_vx: [f64; BALLS_MAX], balls_ready: bool,
+    plasma_t: f64,
+    bolt_age: i32, bolt_path: [i32; 256], branch_path: [i32; 256], branch_from: i32, branch_to: i32,
+    bolt_jag: Vec<f32>, bolt_start: usize, bolt_end: usize, bolt_tint: i32,
+    ocean_t: f64, dna_t: f64, dna_pulse: f64, tunnel_pos: f64, tunnel_pulse: f64,
+
     // word clock: only the time, everything on the drop
     time_mask: [bool; 110], time_mask_minute: i32, time_mask_dots: i32,
     clock_px: Vec<f32>,
@@ -340,6 +380,10 @@ impl DirectEffects {
             canvas: Vec::new(), pix: Vec::new(), heat2: Vec::new(), star2: Vec::new(), star_hue2: Vec::new(), wave2_a: Vec::new(),
             wave2_b: Vec::new(), scroll_acc: 0.0, vu_peak: 0.0, ring2_x: [0.0; 8], ring2_y: [0.0; 8], ring2_r: [0.0; 8], ring2_amp: [0.0; 8],
             ring2_col: [0.0; 8], ring2_next: 0, blob_x: [0.0; 4], blob_y: [0.0; 4], blob_vx: [0.0; 4], blob_vy: [0.0; 4], blob_size: 0.0,
+            aurora_t: 0.0, aurora_lvl: 0.0, ball_y: [0.0; BALLS_MAX], ball_v: [0.0; BALLS_MAX], ball_x: [0.0; BALLS_MAX],
+            ball_vx: [0.0; BALLS_MAX], balls_ready: false, plasma_t: 0.0, bolt_age: 1000, bolt_path: [0; 256], branch_path: [0; 256],
+            branch_from: -1, branch_to: -1, bolt_jag: Vec::new(), bolt_start: 0, bolt_end: 0, bolt_tint: 0,
+            ocean_t: 0.0, dna_t: 0.0, dna_pulse: 0.0, tunnel_pos: 0.0, tunnel_pulse: 0.0,
             time_mask: [false; 110], time_mask_minute: -1, time_mask_dots: 0, clock_px: Vec::new(), unmask_left: 0, flash_only_time: false,
             word_cells: Vec::new(), word_level: Vec::new(), word_hue: Vec::new(), letter_spark: Vec::new(), italian_face: false,
             time_flash: 0.0, dot_level: 0.0, dot_rgb: 0xFFE6C8, words_w: -1, words_len: -1, show_age: -1, show_beat_frame: 0,
@@ -467,7 +511,7 @@ impl DirectEffects {
     // ================================================================== rendering
 
     pub fn mirrors(effect: usize, mirror: bool) -> bool {
-        mirror && !matches!(effect, PULSE | STROBE | SPECTRUM | HIERARCHY | EQUALIZER | BLOCKS | HEARTBEAT | BREATHE | KALEIDO | WORDS)
+        mirror && !matches!(effect, PULSE | STROBE | SPECTRUM | HIERARCHY | EQUALIZER | BLOCKS | HEARTBEAT | BREATHE | KALEIDO | WORDS | TUNNEL)
     }
 
     /// Renders on a grid of w columns, row by row from the top left (pixel = row * w + column).
@@ -614,10 +658,11 @@ impl DirectEffects {
                 self.words_beat(&mut work, len, len);
                 self.work = work;
             }
+            AURORA | BALLS | PLASMA | LIGHTNING | CONFETTI | OCEAN | DNA | TUNNEL => self.strip_2d(effect, len),
             _ => self.pulse(len, hue),
         }
 
-        if self.t.blur > 0 && !matches!(effect, PULSE | STROBE | HIERARCHY | REAL_STROBE | HEARTBEAT | BREATHE | WORDS) {
+        if self.t.blur > 0 && !matches!(effect, PULSE | STROBE | HIERARCHY | REAL_STROBE | HEARTBEAT | BREATHE | WORDS | LIGHTNING | CONFETTI) {
             blur(&mut self.work, len, self.t.blur as i64);
         }
 
@@ -1517,12 +1562,8 @@ impl DirectEffects {
 
     // ================================================================== native 2D effects for matrices
 
-    fn render_native_2d(&mut self, effect: usize, n: usize, w: usize, h: usize, out: &mut [u8]) -> bool {
-        if !native_on_matrix(effect) || matches!(effect, EQUALIZER | BANDS | SPECTRUM) {
-            return false;
-        }
-        self.frame += 1;
-        self.roll_offset = (self.roll_offset + self.t.roll as f64 * 0.002) % 1.0;
+    /// Sizes the grid buffers for a w x h picture; everything is reset when the size or the effect changes.
+    fn setup_grid(&mut self, w: usize, h: usize, effect: usize) {
         if w != self.grid_w || h != self.grid_h || effect as i64 != self.grid_effect {
             self.grid_w = w;
             self.grid_h = h;
@@ -1535,6 +1576,7 @@ impl DirectEffects {
             self.wave2_a = vec![0.0; w * h];
             self.wave2_b = vec![0.0; w * h];
             self.q_count = 0;
+            self.balls_ready = false;
             self.ring2_amp = [0.0; 8];
             for b in 0..self.blob_x.len() {
                 self.blob_x[b] = self.rnd.next_double() * (w as f64 - 1.0);
@@ -1544,6 +1586,15 @@ impl DirectEffects {
                 self.blob_vy[b] = a.sin();
             }
         }
+    }
+
+    fn render_native_2d(&mut self, effect: usize, n: usize, w: usize, h: usize, out: &mut [u8]) -> bool {
+        if !native_on_matrix(effect) || matches!(effect, EQUALIZER | BANDS | SPECTRUM) {
+            return false;
+        }
+        self.frame += 1;
+        self.roll_offset = (self.roll_offset + self.t.roll as f64 * 0.002) % 1.0;
+        self.setup_grid(w, h, effect);
         self.pix.fill(0.0);
         match effect {
             METEOR => self.comets_2d(),
@@ -1559,7 +1610,7 @@ impl DirectEffects {
             BPM_SWEEP => self.sweep_2d(),
             VU => self.vu_2d(),
             SCROLL => self.spectrogram_2d(),
-            _ => {}
+            _ => self.draw_any_grid(effect),
         }
         let dots = if effect == WORDS {
             let mut pix = std::mem::take(&mut self.pix);
@@ -1590,6 +1641,361 @@ impl DirectEffects {
             self.write_dots(out, w * h, n, dots);
         }
         true
+    }
+
+    // ================================================================== effects drawn once for strips and grids
+
+    /// The newer effects are written once, on a w x h grid: on a strip they run on a grid one row high
+    /// (strip_2d), on a matrix they use its real shape.
+    fn draw_any_grid(&mut self, effect: usize) {
+        match effect {
+            AURORA => self.aurora_2d(),
+            BALLS => self.balls_2d(),
+            PLASMA => self.plasma_2d(),
+            LIGHTNING => self.lightning_2d(),
+            CONFETTI => self.confetti_2d(),
+            OCEAN => self.ocean_2d(),
+            DNA => self.dna_2d(),
+            TUNNEL => self.tunnel_2d(),
+            _ => {}
+        }
+    }
+
+    /// Runs a grid effect on a strip of `len` pixels (a grid one row high) into work.
+    fn strip_2d(&mut self, effect: usize, len: usize) {
+        self.setup_grid(len, 1, effect);
+        self.pix.fill(0.0);
+        self.draw_any_grid(effect);
+        self.work[..len * 3].copy_from_slice(&self.pix[..len * 3]);
+    }
+
+    /// Grid positions in 0..span along the longer side, so shapes keep their proportions on any grid.
+    fn grid_unit(&self) -> f64 {
+        1.0 / (1.max(self.grid_w.max(self.grid_h) as i64 - 1)) as f64
+    }
+
+    /// Northern lights: soft curtains of colour that sway and fold slowly; they hang lower and brighter on loud parts, and shimmer on the highs.
+    fn aurora_2d(&mut self) {
+        let (w, h) = (self.grid_w, self.grid_h);
+        self.aurora_t += 0.004 + 0.02 * self.mid;
+        self.aurora_lvl += (self.vol.max(self.bass * 0.8) - self.aurora_lvl) * 0.04; // follows the song slowly: no flashing
+        let pres = 1.0f64.min(self.presence() * 1.8);
+        // a long strip gets more folds than an 11-column clock
+        let span = if h == 1 { 1.5f64.max(w as f64 / 40.0) } else { 1.0 };
+        let unit = if w > 1 { span / (w - 1) as f64 } else { 0.0 };
+        for x in 0..w {
+            let u = x as f64 * unit;
+            let c1 = sin01(u * 1.3 + self.aurora_t * 0.7);
+            let c2 = sin01(u * 2.9 - self.aurora_t * 1.1 + 0.3);
+            let c3 = sin01(u * 0.6 + self.aurora_t * 0.4 + 0.7);
+            let curtain = 1.4f64.min((c1 * 0.5 + c2 * 0.3 + c3 * 0.2).powf(2.2) * 1.8); // narrow bright folds
+            let col = self.gradient(u * 0.35 + self.aurora_t * 0.05 + c2 * 0.15);
+            let bottom = (h as f64 - 1.0) * 1.0f64.min(0.45 + 0.3 * c3 + 0.25 * self.bass); // where the curtain ends
+            for y in 0..h {
+                let yf = y as f64;
+                // brightest at the lower edge of the curtain, like a real aurora
+                let fall = if h == 1 {
+                    1.0
+                } else if yf <= bottom {
+                    0.3 + 0.7 * yf / 1.0f64.max(bottom)
+                } else {
+                    0.0f64.max(1.0 - (yf - bottom) / 1.5)
+                };
+                let shimmer = 1.0 + self.high * 0.6 * (self.rnd.next_double() - 0.5);
+                let v = pres * (0.06 + 1.0f64.min(curtain * fall * shimmer * (0.7 + 0.9 * self.aurora_lvl)));
+                set2(&mut self.pix, w, x, y, col, 1.0f64.min(v));
+            }
+        }
+    }
+
+    /// Bouncing balls: every beat kicks the lowest ball up, as high as the bass is strong; they fall back and bounce. Up is along the strip, or up the grid.
+    fn balls_2d(&mut self) {
+        let (w, h) = (self.grid_w, self.grid_h);
+        let strip = h == 1;
+        let count = if strip { if w >= 60 { 5 } else { 3 } } else { 2.max(BALLS_MAX.min(w / 3)) };
+        if !self.balls_ready {
+            for b in 0..BALLS_MAX {
+                self.ball_y[b] = 0.0;
+                self.ball_v[b] = 0.0;
+                self.ball_x[b] = (b as f64 + 0.5) / count as f64 * (w as f64 - 1.0);
+                self.ball_vx[b] = (self.rnd.next_double() - 0.5) * 0.08;
+            }
+            self.balls_ready = true;
+        }
+        let g = 0.003; // heights per frame squared: a jump to the top lasts about a second
+        let step = if self.bpm_sure { self.bpm_tick } else { self.beat };
+        if step && !self.silent {
+            let mut low = 0;
+            for b in 1..count {
+                if self.ball_y[b] + self.ball_v[b] * 8.0 < self.ball_y[low] + self.ball_v[low] * 8.0 {
+                    low = b;
+                }
+            }
+            self.ball_v[low] = self.ball_v[low].max((2.0 * g * (0.35 + 0.65 * self.bass)).sqrt());
+        } else if self.onset && !self.silent && self.mid > 0.5 {
+            let b = self.rnd.next_int(count as i32) as usize; // a little hop on the snares
+            self.ball_v[b] = self.ball_v[b].max((2.0 * g * 0.2).sqrt());
+        }
+        for b in 0..count {
+            self.ball_v[b] -= g;
+            self.ball_y[b] += self.ball_v[b];
+            if self.ball_y[b] < 0.0 {
+                self.ball_y[b] = 0.0;
+                self.ball_v[b] = -self.ball_v[b] * 0.55;
+                if self.ball_v[b] < 0.012 {
+                    self.ball_v[b] = 0.0;
+                }
+            }
+            if self.ball_y[b] > 1.0 {
+                self.ball_y[b] = 1.0;
+                self.ball_v[b] = -self.ball_v[b].abs() * 0.5;
+            }
+            if !strip {
+                self.ball_x[b] += self.ball_vx[b];
+                if self.ball_x[b] < 0.0 || self.ball_x[b] > w as f64 - 1.0 {
+                    self.ball_vx[b] = -self.ball_vx[b];
+                    self.ball_x[b] = 0.0f64.max((w as f64 - 1.0).min(self.ball_x[b]));
+                }
+            }
+        }
+        self.fade_canvas(if strip { 0.7 } else { 0.62 });
+        let v = 1.0f64.min(self.presence() * 3.0);
+        for b in 0..count {
+            let c = pack(self.gradient(b as f64 / count as f64));
+            if strip {
+                let at = self.ball_y[b] * (w as f64 - 1.0);
+                dot2(&mut self.canvas, w, h, at, 0.0, c, v);
+                if w >= 60 {
+                    // a bit wider on long strips, so a ball is more than one LED
+                    dot2(&mut self.canvas, w, h, at - 1.0, 0.0, c, v * 0.5);
+                    dot2(&mut self.canvas, w, h, at + 1.0, 0.0, c, v * 0.5);
+                }
+            } else {
+                let (bx, by) = (self.ball_x[b], (1.0 - self.ball_y[b]) * (h as f64 - 1.0));
+                dot2(&mut self.canvas, w, h, bx, by, c, v * 1.4);
+                // a soft halo, so a ball reads as a ball on a small grid
+                dot2(&mut self.canvas, w, h, bx - 1.0, by, c, v * 0.25);
+                dot2(&mut self.canvas, w, h, bx + 1.0, by, c, v * 0.25);
+                dot2(&mut self.canvas, w, h, bx, by - 1.0, c, v * 0.25);
+                dot2(&mut self.canvas, w, h, bx, by + 1.0, c, v * 0.25);
+            }
+        }
+        self.canvas_to_pix();
+    }
+
+    /// Psychedelic: the classic "plasma", liquid colours that blend and flow; faster with the mids, a jolt on every bass hit.
+    fn plasma_2d(&mut self) {
+        let (w, h) = (self.grid_w, self.grid_h);
+        self.plasma_t += 0.01 + 0.05 * self.mid + if self.beat { 0.08 * self.bass } else { 0.0 };
+        let pres = 1.0f64.min(self.presence() * 1.8);
+        let span = if h == 1 { 2.0f64.max(w as f64 / 30.0) } else { 2.2 };
+        let unit = self.grid_unit() * span;
+        let t = self.plasma_t;
+        let cx = (w as f64 - 1.0) * unit / 2.0 + 0.4 * (t * 0.3).sin();
+        let cy = (h as f64 - 1.0) * unit / 2.0 + 0.4 * (t * 0.23).cos();
+        for y in 0..h {
+            for x in 0..w {
+                let (u, q) = (x as f64 * unit, y as f64 * unit);
+                let p = (u * 3.0 + t).sin() + (q * 2.3 - t * 1.3).sin() + ((u + q) * 2.0 + t * 0.7).sin()
+                    + ((u - cx).hypot(q - cy) * 4.0 - t * 1.7).sin();
+                let f = (p + 4.0) / 8.0; // 0..1
+                let c = self.gradient(f + t * 0.03);
+                let v = pres * (0.45 + 0.55 * self.bass.max(self.vol * 0.7)) * (0.5 + 0.5 * sin01(f * 3.0));
+                set2(&mut self.pix, w, x, y, c, v);
+            }
+        }
+    }
+
+    /// Lightning: the hardest hits strike a jagged white bolt that flickers twice, like a real one, and light up the stormy sky.
+    fn lightning_2d(&mut self) {
+        let (w, h) = (self.grid_w, self.grid_h);
+        let strike = self.beat && !self.silent && self.bolt_age > 6 && (self.bass > 0.55 || self.rnd.next_double() < 0.3);
+        if strike {
+            self.bolt_age = 0;
+            let gp = self.rnd.next_double();
+            self.bolt_tint = pack(self.gradient(gp));
+            if h == 1 {
+                if self.bolt_jag.len() != w {
+                    self.bolt_jag = vec![0.0; w];
+                }
+                let len = 2.max((w as f64 * (0.15 + 0.35 * self.bass)) as usize);
+                self.bolt_start = self.rnd.next_int(1.max(w as i32 - len as i32 + 1)) as usize;
+                self.bolt_end = w.min(self.bolt_start + len);
+                for x in self.bolt_start..self.bolt_end {
+                    self.bolt_jag[x] = (0.35 + 0.65 * self.rnd.next_double()) as f32;
+                }
+            } else {
+                let mut x = 1 + self.rnd.next_int(1.max(w as i32 - 2));
+                for y in 0..h.min(self.bolt_path.len()) {
+                    self.bolt_path[y] = x;
+                    x = 0.max((w as i32 - 1).min(x + self.rnd.next_int(3) - 1));
+                }
+                self.branch_from = -1;
+                if h >= 5 && self.rnd.next_double() < 0.7 {
+                    // a side branch from the upper half
+                    let hi = h as i32;
+                    self.branch_from = hi / 4 + self.rnd.next_int(1.max(hi / 4));
+                    self.branch_to = (hi - 1).min(self.branch_from + 2 + self.rnd.next_int(1.max(hi / 2)));
+                    let dir = if self.rnd.next_boolean() { 1 } else { -1 };
+                    let mut bx = self.bolt_path[self.branch_from as usize];
+                    for y in self.branch_from..=self.branch_to {
+                        let stepx = if self.rnd.next_double() < 0.75 { dir } else { 0 };
+                        bx = 0.max((w as i32 - 1).min(bx + stepx));
+                        self.branch_path[y as usize] = bx;
+                    }
+                }
+            }
+        }
+        // on, off for a moment, on again a little weaker, then it fades
+        let age = self.bolt_age;
+        let lvl = if age <= 2 { 1.0 } else if age == 3 { 0.12 } else if age <= 5 { 0.8 } else { 0.8 * 0.65f64.powf((age - 5) as f64) };
+        if self.bolt_age < 1000 {
+            self.bolt_age += 1;
+        }
+        let pres = 1.0f64.min(self.presence() * 2.5);
+        let sky = 0.035 * pres + 0.1 * lvl;
+        self.anim_time += 0.004;
+        for y in 0..h {
+            for x in 0..w {
+                let c = self.gradient(0.6 + 0.15 * sin01(x as f64 * 0.05 + y as f64 * 0.1 + self.anim_time));
+                set2(&mut self.pix, w, x, y, c, sky);
+            }
+        }
+        if lvl < 0.02 {
+            return;
+        }
+        let tint = self.bolt_tint;
+        let core = pack(mix_white([(tint >> 16) & 255, (tint >> 8) & 255, tint & 255], 0.65));
+        if h == 1 {
+            for x in self.bolt_start..self.bolt_end.min(w) {
+                let edge = 1.0f64.min(((x - self.bolt_start + 1).min(self.bolt_end - x)) as f64 / 3.0); // soft ends
+                add2(&mut self.pix, w, h, x as i64, 0, core, lvl * self.bolt_jag[x] as f64 * edge);
+            }
+        } else {
+            for y in 0..h.min(self.bolt_path.len()) {
+                let bx = self.bolt_path[y] as i64;
+                add2(&mut self.pix, w, h, bx, y as i64, core, lvl);
+                add2(&mut self.pix, w, h, bx - 1, y as i64, tint, lvl * 0.25);
+                add2(&mut self.pix, w, h, bx + 1, y as i64, tint, lvl * 0.25);
+            }
+            if self.branch_from >= 0 {
+                let mut y = self.branch_from;
+                while y <= self.branch_to && y < h as i32 {
+                    add2(&mut self.pix, w, h, self.branch_path[y as usize] as i64, y as i64, core, lvl * 0.6);
+                    y += 1;
+                }
+            }
+        }
+    }
+
+    /// Confetti: every hit scatters dots of colour all over the light, more on stronger bass; they fade out quickly.
+    fn confetti_2d(&mut self) {
+        let cells = self.grid_w * self.grid_h;
+        self.fade_canvas(0.92);
+        let rate = (if self.beat { 0.05 + 0.1 * self.bass } else { 0.0 }) + (if self.onset { 0.03 } else { 0.0 })
+            + self.high * self.high * 0.012 + 0.002 * self.vol;
+        let births = if self.silent { 0 } else { ((cells / 2 + 1) as i64).min((rate * cells as f64 + self.rnd.next_double()).floor() as i64) };
+        for _ in 0..births {
+            let at = self.rnd.next_int(cells as i32) as usize;
+            let gp = self.rnd.next_double();
+            let c = self.gradient(gp);
+            let v = 0.7 + 0.3 * self.rnd.next_double();
+            self.canvas[at * 3] = (c[0] as f64 * v) as f32;
+            self.canvas[at * 3 + 1] = (c[1] as f64 * v) as f32;
+            self.canvas[at * 3 + 2] = (c[2] as f64 * v) as f32;
+        }
+        self.canvas_to_pix();
+    }
+
+    /// Ocean waves: calm waves of colour roll across, crossing each other; the crests turn to white foam on the bass.
+    fn ocean_2d(&mut self) {
+        let (w, h) = (self.grid_w, self.grid_h);
+        self.ocean_t += 0.006 + 0.012 * self.mid + 0.01 * self.bass;
+        let pres = 1.0f64.min(self.presence() * 1.8);
+        let unit = self.grid_unit() * if h == 1 { 2.0f64.max(w as f64 / 25.0) } else { 2.0 };
+        let foam_at = 0.55 - 0.3 * self.bass;
+        let ot = self.ocean_t;
+        for y in 0..h {
+            for x in 0..w {
+                let (u, q) = (x as f64 * unit, y as f64 * unit);
+                let a = (u * 2.1 + q * 0.9 - ot).sin();
+                let b = (u * 3.7 - q * 1.6 + ot * 1.4 + 1.3).sin();
+                let c = (u * 1.1 + q * 2.4 - ot * 0.6 + 2.1).sin();
+                let s = a * 0.5 + b * 0.3 + c * 0.2; // -1..1
+                let lift = s * 0.5 + 0.5;
+                let col = self.gradient(0.15 + 0.35 * lift + ot * 0.01);
+                let foam = 0.0f64.max(1.0f64.min((s - foam_at) / 0.45));
+                set2(&mut self.pix, w, x, y, mix_white(col, foam * 0.7), pres * (0.3 + 0.45 * lift + 0.25 * foam));
+            }
+        }
+    }
+
+    /// DNA helix: two strands of different colours twist around each other, half a turn per beat; each beat makes them glow.
+    fn dna_2d(&mut self) {
+        let (w, h) = (self.grid_w, self.grid_h);
+        self.dna_t += if self.bpm_sure { 0.5 / 10.0f64.max(self.beat_interval) } else { 0.015 + 0.03 * self.mid };
+        let step = if self.bpm_sure { self.bpm_tick } else { self.beat };
+        self.dna_pulse = if step && !self.silent { 1.0 } else { self.dna_pulse * 0.9 };
+        let pres = 1.0f64.min(self.presence() * 2.0);
+        let glow = pres * (0.65 + 0.35 * self.dna_pulse);
+        let (ca, cb) = (self.gradient(0.0), self.gradient(0.5));
+        if h == 1 {
+            let turns = 2.0f64.max(w as f64 / 25.0); // twists along the strip
+            for x in 0..w {
+                let ph = 2.0 * PI * (x as f64 * turns / 1.max(w as i64 - 1) as f64 - self.dna_t);
+                let s = ph.sin();
+                let va = 0.0f64.max(s).powf(0.7);
+                let vb = 0.0f64.max(-s).powf(0.7);
+                let rung = if s.abs() < 0.25 { 0.25 } else { 0.0 }; // where the strands cross, a faint rung of both
+                for ch in 0..3 {
+                    self.pix[x * 3 + ch] = 255.0f64.min((ca[ch] as f64 * (va + rung) + cb[ch] as f64 * (vb + rung)) * glow) as f32;
+                }
+            }
+            return;
+        }
+        let cy = (h as f64 - 1.0) / 2.0;
+        let amp = (h as f64 - 1.0) / 2.0 * 0.85;
+        let turns = 1.0f64.max(w as f64 / 11.0);
+        for x in 0..w {
+            let ph = 2.0 * PI * (x as f64 * turns / 1.max(w) as f64 - self.dna_t);
+            let ya = cy + amp * ph.sin();
+            let yb = cy - amp * ph.sin();
+            let front = ph.cos(); // > 0: strand A is in front
+            let (da, db) = (0.55 + 0.45 * front, 0.55 - 0.45 * front);
+            for y in 0..h {
+                let yf = y as f64;
+                let a = 0.0f64.max(1.0 - (yf - ya).abs() / 1.3) * da;
+                let b = 0.0f64.max(1.0 - (yf - yb).abs() / 1.3) * db;
+                let between = x % 2 == 0 && yf > ya.min(yb) + 0.5 && yf < ya.max(yb) - 0.5;
+                let r = if between { 0.12 } else { 0.0 };
+                for ch in 0..3 {
+                    self.pix[(y * w + x) * 3 + ch] = 255.0f64.min((ca[ch] as f64 * (a + r) + cb[ch] as f64 * (b + r)) * glow) as f32;
+                }
+            }
+        }
+    }
+
+    /// Tunnel: rings rush outwards from the centre, one per beat, as if flying through a tunnel. On a grid they are squares, not circles.
+    fn tunnel_2d(&mut self) {
+        let (w, h) = (self.grid_w, self.grid_h);
+        let (cx, cy) = ((w as f64 - 1.0) / 2.0, (h as f64 - 1.0) / 2.0);
+        let rings = if h == 1 { 3.0f64.max(w as f64 / 24.0) } else { 3.0 };
+        self.tunnel_pos += if self.bpm_sure { 1.0 / 10.0f64.max(self.beat_interval) } else { 0.02 + 0.04 * self.bass };
+        let step = if self.bpm_sure { self.bpm_tick } else { self.beat };
+        self.tunnel_pulse = if step && !self.silent { 1.0 } else { self.tunnel_pulse * 0.88 };
+        let pres = 1.0f64.min(self.presence() * 2.0);
+        for y in 0..h {
+            for x in 0..w {
+                let dx = if cx > 0.0 { (x as f64 - cx).abs() / cx } else { 0.0 };
+                let dy = if cy > 0.0 { (y as f64 - cy).abs() / cy } else { 0.0 };
+                let d = dx.max(dy);
+                let t = d * rings - self.tunnel_pos;
+                let band = sin01(t).powf(3.0);
+                let c = self.gradient(t.floor() / 6.0);
+                let v = pres * (0.06 + 0.94 * band) * (0.6 + 0.4 * self.tunnel_pulse * (1.0 - d * 0.5));
+                set2(&mut self.pix, w, x, y, c, v);
+            }
+        }
     }
 
     fn write_dots(&self, out: &mut [u8], cells: usize, n: usize, dots: i32) {
@@ -2413,6 +2819,11 @@ fn lerp_stops(stops: &[i32], x: f64) -> [i32; 3] {
     let (a, b) = (stops[i], stops[i + 1]);
     let ch = |s: i32| round(((a >> s) & 255) as f64 * (1.0 - t) + ((b >> s) & 255) as f64 * t) as i32;
     [ch(16), ch(8), ch(0)]
+}
+
+fn mix_white(c: [i32; 3], k: f64) -> [i32; 3] {
+    let k = 0.0f64.max(1.0f64.min(k));
+    [(c[0] as f64 + (255 - c[0]) as f64 * k) as i32, (c[1] as f64 + (255 - c[1]) as f64 * k) as i32, (c[2] as f64 + (255 - c[2]) as f64 * k) as i32]
 }
 
 fn pack(c: [i32; 3]) -> i32 {
